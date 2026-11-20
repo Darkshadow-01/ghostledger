@@ -1,0 +1,12 @@
+{
+  "name": "inspect-brokers",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "inspect": "node inspect.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.49.1"
+  }
+}

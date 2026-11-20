@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<!--
+  Whitepages Search — NO-LISTINGS Sanitized Fixture
+  Purpose: offline eval of found_if classification when the broker returns
+  zero results (listingState must classify 'not_found').
+  Zero PII: no person names, addresses, or phone numbers anywhere.
+  Navigation-free: search controls are NOT wrapped in a <form>, so the
+  runner's fill/click steps remain on this page.
+  The empty-state div carries data-testid="results-empty" so the spec's
+  wait selector matches while found_if (.result-card) correctly matches
+  nothing.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Whitepages — No Results</title>
+  <style>
+    body { font-family: Helvetica, Arial, sans-serif; margin: 0; color: #1a1a1a; background: #f4f4f4; }
+    header { background: #1a1a1a; height: 56px; display: flex; align-items: center; padding: 0 20px; gap: 16px; }
+    .header-logo { color: #fff; font-size: 22px; font-weight: bold; }
+    main { max-width: 900px; margin: 30px auto; padding: 0 20px; }
+    .search-bar { display: flex; gap: 8px; margin-bottom: 20px; }
+    .search-bar input { flex: 1; padding: 10px 12px; border: 1px solid #ccc; border-radius: 4px; }
+    .search-bar button { background: #1a5fb4; color: #fff; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; }
+    .empty-state { background: #fff; border: 1px dashed #bbb; border-radius: 6px; padding: 40px; text-align: center; color: #555; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="header-logo">Whitepages</span>
+  </header>
+  <main>
+    <h1>People Search</h1>
+    <div class="search-bar">
+      <input name="who" type="text" placeholder="Name" />
+      <input name="where" type="text" placeholder="City" />
+      <button type="button">Search</button>
+    </div>
+    <div data-testid="results-empty" class="empty-state">No results found for your search.</div>
+  </main>
+</body>
+</html>

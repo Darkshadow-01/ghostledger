@@ -1,0 +1,231 @@
+[
+  {
+    "broker_id": "spokeo",
+    "name": "Spokeo",
+    "opt_out_url": "https://www.spokeo.com/optout",
+    "search_url": "https://www.spokeo.com/search?q=John+Smith&loc=New+York%2C+NY",
+    "expected_type": "email",
+    "opt_out_page": {
+      "status": 200,
+      "final_url": "https://www.spokeo.com/optout",
+      "landmarks": {
+        "title": "Spokeo | People Search | Opt Out",
+        "h1": "You Control Your Data",
+        "metaRobots": null,
+        "url": "https://www.spokeo.com/optout"
+      },
+      "forms": [
+        {
+          "index": 0,
+          "id": null,
+          "action": "https://www.spokeo.com/search",
+          "method": "get",
+          "inputs": [
+            {
+              "tag": "input",
+              "type": "text",
+              "name": "q",
+              "id": null,
+              "placeholder": "Search by Name, Phone, Email, Username, or Address",
+              "required": false,
+              "selector": "[name=\"q\"]"
+            },
+            {
+              "tag": "input",
+              "type": "hidden",
+              "name": "suggestion",
+              "id": null,
+              "placeholder": null,
+              "required": false,
+              "selector": "[name=\"suggestion\"]"
+            }
+          ],
+          "buttons": [
+            {
+              "tag": "button",
+              "type": "submit",
+              "text": ".css-1ogaxg{-webkit-font-smoothing:antialiased;font-size:28px;font-style:normal;",
+              "selector": ".header-search-button"
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "id": null,
+          "action": "https://www.spokeo.com/optout",
+          "method": "get",
+          "inputs": [
+            {
+              "tag": "input",
+              "type": "url",
+              "name": "url",
+              "id": null,
+              "placeholder": "Enter URL here",
+              "required": true,
+              "selector": "[name=\"url\"]"
+            },
+            {
+              "tag": "input",
+              "type": "email",
+              "name": "email",
+              "id": null,
+              "placeholder": "Enter email address here",
+              "required": true,
+              "selector": "[name=\"email\"]"
+            }
+          ],
+          "buttons": [
+            {
+              "tag": "button",
+              "type": "submit",
+              "text": "OPT OUT",
+              "selector": ".responsive-button"
+            }
+          ]
+        }
+      ],
+      "captchaSignals": {
+        "hasRecaptchaV2": false,
+        "hasRecaptchaV3": false,
+        "hasHcaptcha": false,
+        "hasTurnstile": false,
+        "iframeCount": 0,
+        "iframeSrcs": []
+      }
+    },
+    "search_page": {
+      "status": 200,
+      "final_url": "https://www.spokeo.com/John-Smith",
+      "landmarks": {
+        "title": "John Smith (70,758 matches): Phone Number, Email, Address - Spokeo",
+        "h1": "John Smith",
+        "metaRobots": null,
+        "url": "https://www.spokeo.com/search?q=John+Smith&loc=New+York%2C+NY"
+      },
+      "forms": [
+        {
+          "index": 0,
+          "id": null,
+          "action": "https://www.spokeo.com/search",
+          "method": "get",
+          "inputs": [
+            {
+              "tag": "input",
+              "type": "text",
+              "name": "q",
+              "id": null,
+              "placeholder": "Search by Name, Phone, Email, Username, or Address",
+              "required": false,
+              "selector": "[name=\"q\"]"
+            },
+            {
+              "tag": "input",
+              "type": "hidden",
+              "name": "suggestion",
+              "id": null,
+              "placeholder": null,
+              "required": false,
+              "selector": "[name=\"suggestion\"]"
+            }
+          ],
+          "buttons": [
+            {
+              "tag": "button",
+              "type": "submit",
+              "text": null,
+              "selector": ".absolute"
+            }
+          ]
+        }
+      ],
+      "captchaSignals": {
+        "hasRecaptchaV2": false,
+        "hasRecaptchaV3": false,
+        "hasHcaptcha": false,
+        "hasTurnstile": false,
+        "iframeCount": 0,
+        "iframeSrcs": []
+      }
+    },
+    "errors": []
+  },
+  {
+    "broker_id": "whitepages",
+    "name": "Whitepages",
+    "opt_out_url": "https://www.whitepages.com/suppression-requests",
+    "search_url": "https://www.whitepages.com/name/John-Smith/NY",
+    "expected_type": "web_form",
+    "opt_out_page": null,
+    "search_page": {
+      "status": 403,
+      "final_url": "https://www.whitepages.com/name/John-Smith/NY",
+      "landmarks": {
+        "title": "Just a moment...",
+        "h1": "www.whitepages.com",
+        "metaRobots": "noindex,nofollow",
+        "url": "https://www.whitepages.com/name/John-Smith/NY"
+      },
+      "forms": [],
+      "captchaSignals": {
+        "hasRecaptchaV2": false,
+        "hasRecaptchaV3": true,
+        "hasHcaptcha": false,
+        "hasTurnstile": true,
+        "iframeCount": 0,
+        "iframeSrcs": []
+      }
+    },
+    "errors": [
+      {
+        "page": "opt_out",
+        "error": "page.goto: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - navigating to \"https://www.whitepages.com/suppression-requests\", waiting until \"domcontentloaded\"\u001b[22m\n"
+      }
+    ]
+  },
+  {
+    "broker_id": "beenverified",
+    "name": "BeenVerified",
+    "opt_out_url": "https://www.beenverified.com/app/optout/search",
+    "search_url": "https://www.beenverified.com/f/optout/search",
+    "expected_type": "captcha_gated",
+    "opt_out_page": {
+      "status": 403,
+      "final_url": "https://www.beenverified.com/svc/optout/search/",
+      "landmarks": {
+        "title": "Just a moment...",
+        "h1": "www.beenverified.com",
+        "metaRobots": "noindex,nofollow",
+        "url": "https://www.beenverified.com/app/optout/search"
+      },
+      "forms": [],
+      "captchaSignals": {
+        "hasRecaptchaV2": false,
+        "hasRecaptchaV3": true,
+        "hasHcaptcha": false,
+        "hasTurnstile": true,
+        "iframeCount": 0,
+        "iframeSrcs": []
+      }
+    },
+    "search_page": {
+      "status": 403,
+      "final_url": "https://www.beenverified.com/svc/optout/search/",
+      "landmarks": {
+        "title": "Just a moment...",
+        "h1": "www.beenverified.com",
+        "metaRobots": "noindex,nofollow",
+        "url": "https://www.beenverified.com/f/optout/search"
+      },
+      "forms": [],
+      "captchaSignals": {
+        "hasRecaptchaV2": false,
+        "hasRecaptchaV3": true,
+        "hasHcaptcha": false,
+        "hasTurnstile": true,
+        "iframeCount": 0,
+        "iframeSrcs": []
+      }
+    },
+    "errors": []
+  }
+]

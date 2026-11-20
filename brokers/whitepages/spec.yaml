@@ -1,0 +1,130 @@
+# Whitepages Opt-Out Spec
+# LIVE INSPECTION: 2026-11-16 — Cloudflare Turnstile blocked automated navigation
+# (title: "Just a moment...", reCAPTCHA v3 + Turnstile on entry point)
+#
+# Key findings:
+#   - Whitepages uses Cloudflare Turnstile on the initial page load.
+#     A human navigating with a normal browser will pass automatically.
+#     The runner opens the page and immediately pauses for the human to pass.
+#   - After Turnstile passes, the form has:
+#     - Profile URL input (paste your listing URL)
+#     - "Next" button → preview screen → "Remove Me" button
+#     - Removal reason dropdown
+#     - Phone verification (4-digit PIN via SMS or automated call)
+#   - Selectors based on documented structure (couldn't verify live due to bot-block)
+#   - Alternative contact: privacyrequest@whitepages.com
+
+id: whitepages
+name: Whitepages
+url_base: https://www.whitepages.com
+opt_out_type: web_form
+recheck_days: 30
+found_if:
+  selector: ".result-card"
+  description: "Whitepages renders one .result-card per person match; zero cards means no listing"
+notes: >
+  Whitepages uses Cloudflare Turnstile on page entry — a human browser session
+  will pass this automatically. After passing, the suppression form accepts your
+  profile URL, shows a preview for confirmation, then requires phone verification
+  (automated call or SMS with a 4-digit PIN) to finalize. No email step.
+  Multiple listings must each be submitted separately.
+  Bot-block status verified: 2026-11-16 (entry-point Turnstile, not just form).
+
+search_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture Whitepages search page (may show Cloudflare challenge first)"
+
+  - action: pause_for_human
+    reason: captcha
+    instruction: >
+      Whitepages may show a Cloudflare security check ('Just a moment...').
+      Wait for it to complete automatically in the browser — it usually passes
+      within a few seconds for human sessions. Once the actual search page
+      loads, click Continue here.
+
+  - action: fill
+    selector: "input[name='who'], input[placeholder*='Name' i]"
+    value: "{{name_first}} {{name_last}}"
+    description: "Enter full name on Whitepages search"
+    timeout_ms: 15000
+
+  - action: fill
+    selector: "input[name='where'], input[placeholder*='City' i], input[placeholder*='Location' i]"
+    value: "{{city}}, {{state}}"
+    description: "Enter city and state"
+    timeout_ms: 10000
+
+  - action: click
+    selector: "button[type='submit'], button:has-text('Search')"
+    description: "Click Search button"
+    timeout_ms: 10000
+
+  - action: wait
+    selector: ".card, .result-card, .person, [data-testid*='result']"
+    description: "Wait for search results"
+    timeout_ms: 20000
+
+  - action: screenshot
+    selector: body
+    description: "Capture search results (before evidence)"
+
+opt_out_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture suppression-requests page on arrival"
+
+  - action: pause_for_human
+    reason: captcha
+    instruction: >
+      Whitepages may show a Cloudflare security check ('Just a moment...').
+      Wait for it to pass in the browser (usually automatic for human sessions).
+      Once the suppression form is visible, click Continue here.
+
+  - action: fill
+    selector: "input[type='url'], input[type='text'][placeholder*='URL' i], input[name*='url' i]"
+    value: "{{profile_url}}"
+    description: "Paste your Whitepages profile listing URL into the suppression form"
+    timeout_ms: 15000
+
+  - action: click
+    selector: "button:has-text('Next'), button[type='submit']"
+    description: "Click Next to preview your record"
+    timeout_ms: 10000
+
+  - action: wait
+    selector: ".preview, .record-preview, .confirmation-block, .suppress-preview"
+    description: "Wait for record preview to load"
+    timeout_ms: 15000
+
+  - action: screenshot
+    selector: body
+    description: "Capture record preview — verify this is the correct listing"
+
+  - action: pause_for_human
+    reason: final_submit
+    instruction: >
+      Review the record preview — confirm this is YOUR listing before proceeding.
+      Select a removal reason from the dropdown (e.g., 'I want to keep my information private').
+      Then click 'Remove Me' in the browser. After clicking, come back here and click Continue.
+
+  - action: wait
+    selector: "input[type='tel'], input[placeholder*='phone' i], input[placeholder*='Phone' i]"
+    description: "Wait for phone verification screen to appear"
+    timeout_ms: 15000
+
+  - action: screenshot
+    selector: body
+    description: "Capture phone verification screen"
+
+  - action: pause_for_human
+    reason: identity_verification
+    instruction: >
+      Whitepages requires phone verification. Enter your phone number in the browser.
+      You will receive either an automated call or an SMS with a 4-digit PIN code.
+      Enter the PIN code in the browser when it arrives, then click Continue here.
+      If you have multiple Whitepages listings, you will need to repeat this process for each one.
+
+  - action: screenshot
+    selector: body
+    description: "Capture confirmation screen after phone verification"

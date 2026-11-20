@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<!--
+  Spokeo Search Results Page — Sanitized Fixture
+  Source: https://www.spokeo.com/John-Smith (HTTP 200)
+  Captured: 2026-11-16 via headed Playwright inspection
+  Sanitized: all PII replaced with placeholder values
+  Purpose: Offline eval harness testing only.
+
+  VERIFIED: Search URL pattern is https://www.spokeo.com/{First}-{Last}
+  Results are static SSR, not JS-only. Wait selector: .card
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>John Smith (70,758 matches): Phone Number, Email, Address - Spokeo</title>
+  <style>
+    body { font-family: Helvetica, Arial, sans-serif; margin: 0; color: #0e0f10; background: #f5f5f5; }
+    header { background: #fff; height: 60px; box-shadow: 0 2px 4px rgba(0,0,0,.1); display: flex; align-items: center; padding: 0 20px; gap: 20px; }
+    .header-logo { font-size: 20px; font-weight: bold; color: #007CC2; text-decoration: none; }
+    main { max-width: 1200px; margin: 20px auto; padding: 0 20px; }
+    h1 { font-size: 28px; margin-bottom: 10px; }
+    .results-meta { color: #61717c; margin-bottom: 20px; }
+    .card { background: #fff; border: 1px solid #e0e0e0; border-radius: 4px; padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .card-name { font-size: 18px; font-weight: bold; color: #007CC2; }
+    .card-details { color: #33393C; font-size: 14px; margin-top: 4px; }
+    .card-action a { background: #007CC2; color: #fff; padding: 8px 16px; border-radius: 2px; text-decoration: none; font-size: 14px; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="header-logo" href="/">Spokeo</a>
+    <form action="/search" style="margin-left: auto; display: flex; gap: 8px;">
+      <input type="text" name="q" placeholder="Search by Name, Phone, Email" style="padding: 6px 12px; border: 1px solid #ddd; border-radius: 2px;">
+      <button class="header-search-button" type="submit" style="background: #007CC2; color: #fff; border: none; padding: 6px 14px; border-radius: 2px; cursor: pointer;">Search</button>
+    </form>
+  </header>
+  <main>
+    <h1>John Smith</h1>
+    <p class="results-meta">70,758 matches found</p>
+    <div class="card" data-name="John A Smith">
+      <div>
+        <div class="card-name">John A Smith</div>
+        <div class="card-details">Age 42 · Springfield, IL · Relatives: Jane Smith</div>
+      </div>
+      <div class="card-action"><a href="https://www.spokeo.com/John-Smith/Illinois/Springfield/fixture-id-1">View Profile</a></div>
+    </div>
+    <div class="card" data-name="John B Smith">
+      <div>
+        <div class="card-name">John B Smith</div>
+        <div class="card-details">Age 35 · Austin, TX · Relatives: Bob Smith</div>
+      </div>
+      <div class="card-action"><a href="https://www.spokeo.com/John-Smith/Texas/Austin/fixture-id-2">View Profile</a></div>
+    </div>
+  </main>
+</body>
+</html>

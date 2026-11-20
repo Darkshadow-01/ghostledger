@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!--
+  FastPeopleSearch Search Results — Representative Fixture
+  INSPECTION STATUS: HTTP 403 (Cloudflare) on both search and opt-out,
+  5/5 attempts each (2026-11-19). Selectors representative per the
+  BeenVerified 403-precedent.
+  Purpose: offline eval harness testing only.
+  Zero real personal data: every name/age/location below is synthetic.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>FastPeopleSearch — Search Results</title>
+  <style>
+    body { font-family: Helvetica, Arial, sans-serif; margin: 0; color: #16181d; background: #f4f5f7; }
+    header { background: #fff; height: 56px; box-shadow: 0 1px 3px rgba(0,0,0,.12); display: flex; align-items: center; padding: 0 20px; gap: 16px; }
+    .header-logo { font-size: 20px; font-weight: 700; text-decoration: none; color: #0e7a5f; }
+    form { margin-left: auto; display: flex; gap: 8px; }
+    input[name="q"] { padding: 7px 12px; border: 1px solid #ccc; border-radius: 3px; width: 260px; }
+    .header-search-button { background: #0e7a5f; color: #fff; border: none; padding: 7px 16px; border-radius: 3px; cursor: pointer; }
+    main { max-width: 860px; margin: 24px auto; padding: 0 20px; }
+    .results-meta { color: #555; font-size: 14px; }
+    .result-person { background: #fff; border: 1px solid #e2e5ea; border-radius: 6px; padding: 14px 16px; margin: 10px 0; }
+    .result-person .name { font-weight: 700; }
+    .result-person .meta { color: #555; font-size: 14px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="header-logo" href="/">FastPeopleSearch</a>
+    <form action="/search">
+      <input type="text" name="q" placeholder="Search by Name, Phone, Email">
+      <button class="header-search-button" type="submit">Search</button>
+    </form>
+  </header>
+  <main>
+    <h1>John Smith</h1>
+    <p class="results-meta">Synthetic fixture — 2 sample matches</p>
+    <div class="result-person">
+      <div class="name">John A Smith</div>
+      <div class="meta">Age 42 · Springfield, IL · Relatives: Jane Smith</div>
+    </div>
+    <div class="result-person">
+      <div class="name">John R Smith</div>
+      <div class="meta">Age 35 · Springfield, IL · Relatives: Jane Smith</div>
+    </div>
+  </main>
+</body>
+</html>

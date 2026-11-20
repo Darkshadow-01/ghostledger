@@ -1,0 +1,67 @@
+# PeopleFinders Opt-Out Spec
+# INSPECTION 2026-11-19 (R1: 5 attempts each):
+#   - opt-out: HTTP 403 ("Security Challenge") 5/5 → representative flow.
+#   - search: HTTP 403 ("Security Challenge") 5/5 → representative found_if.
+# Both fixture families below follow the BeenVerified 403-precedent.
+
+id: peoplefinders
+name: PeopleFinders
+url_base: https://www.peoplefinders.com
+opt_out_url: https://www.peoplefinders.com/opt-out
+opt_out_type: web_form
+jurisdiction: ccpa
+recheck_days: 30
+found_if:
+  selector: ".record-card"
+  description: "Representative PeopleFinders result card (bot-blocked live 2026-11-19)"
+notes: >
+  PeopleFinders accepts a direct web-form suppression request: paste your
+  listing URL, review the record preview, then submit. Bot-block on both
+  entry points verified 2026-11-19 (403 5/5); selectors are representative.
+
+search_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture PeopleFinders search page before entering name"
+
+  - action: fill
+    selector: "input[name=\"q\"], input[type=\"search\"], input[placeholder*='Name' i]"
+    value: "{{name_first}} {{name_last}}"
+    description: "Fill name into PeopleFinders header search bar"
+    timeout_ms: 10000
+
+  - action: click
+    selector: ".header-search-button, button[type='submit']"
+    description: "Click search button"
+    timeout_ms: 10000
+
+  - action: wait
+    selector: ".record-card, .empty-state"
+    description: "Wait for search results or the no-results state"
+    timeout_ms: 20000
+
+  - action: screenshot
+    selector: body
+    description: "Capture search results page (before evidence)"
+
+opt_out_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture PeopleFinders opt-out form on arrival"
+
+  - action: fill
+    selector: "input[name=\"url\"], input[type=\"url\"]"
+    value: "{{profile_url}}"
+    description: "Paste your PeopleFinders profile listing URL"
+    timeout_ms: 10000
+
+  - action: screenshot
+    selector: body
+    description: "Capture form with the listing URL filled"
+
+  - action: pause_for_human
+    reason: final_submit
+    instruction: >
+      Review the record preview in the browser — confirm it is your listing —
+      then click the remove button yourself. Click Continue here once the
+      confirmation screen appears.

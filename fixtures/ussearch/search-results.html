@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<!--
+  US Search Search Results — Representative Fixture
+  INSPECTION STATUS: search page LIVE HTTP 200 2026-11-19; marker structure
+  (ol.topresults > li.topresult) captured live and mirrored below. Opt-out was
+  challenge-gated 5/5 (see spec.yaml).
+  Purpose: offline eval harness testing only.
+  Zero real personal data: every name/age/location below is synthetic.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>US Search — Search Results</title>
+  <style>
+    body { font-family: Helvetica, Arial, sans-serif; margin: 0; color: #16181d; background: #f4f5f7; }
+    header { background: #fff; height: 56px; box-shadow: 0 1px 3px rgba(0,0,0,.12); display: flex; align-items: center; padding: 0 20px; gap: 16px; }
+    .header-logo { font-size: 20px; font-weight: 700; text-decoration: none; color: #2c3e50; }
+    form { margin-left: auto; display: flex; gap: 8px; }
+    input[name="q"] { padding: 7px 12px; border: 1px solid #ccc; border-radius: 3px; width: 260px; }
+    .header-search-button { background: #2c3e50; color: #fff; border: none; padding: 7px 16px; border-radius: 3px; cursor: pointer; }
+    main { max-width: 860px; margin: 24px auto; padding: 0 20px; }
+    .results-meta { color: #555; font-size: 14px; }
+    ol.topresults { background: #fff; border: 1px solid #e2e5ea; border-radius: 6px; padding: 16px 16px 16px 40px; }
+    li.topresult { padding: 8px 0; }
+    li.topresult .meta { color: #555; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="header-logo" href="/">US Search</a>
+    <form action="/search">
+      <input type="text" name="q" placeholder="Search by Name, Phone, Email">
+      <button class="header-search-button" type="submit">Search</button>
+    </form>
+  </header>
+  <main>
+    <h1>John Smith</h1>
+    <p class="results-meta">Synthetic fixture — 2 sample matches</p>
+    <ol class="topresults">
+      <li class="topresult">John A Smith — <span class="meta">Age 42 · Springfield, IL</span></li>
+      <li class="topresult">John R Smith — <span class="meta">Age 35 · Springfield, IL</span></li>
+    </ol>
+  </main>
+</body>
+</html>

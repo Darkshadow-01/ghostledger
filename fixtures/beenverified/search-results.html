@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<!--
+  BeenVerified Search Results — Representative Fixture
+  INSPECTION STATUS: HTTP 403 (Cloudflare Turnstile on entry).
+  Represents the page after human passes entry challenge.
+  Purpose: Offline eval harness testing only.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>BeenVerified — Opt Out Results</title>
+  <style>
+    body { font-family: Helvetica, Arial, sans-serif; margin: 0; background: #f0f4f8; }
+    header { background: #1565c0; height: 60px; display: flex; align-items: center; padding: 0 24px; }
+    .header-logo { color: #fff; font-size: 22px; font-weight: bold; text-decoration: none; }
+    main { max-width: 760px; margin: 30px auto; padding: 0 20px; }
+    h2 { font-size: 22px; margin-bottom: 16px; color: #1a1a1a; }
+    .optout-search-result { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .result-name { font-size: 17px; font-weight: bold; color: #1565c0; }
+    .result-details { font-size: 13px; color: #555; margin-top: 4px; }
+    .btn-proceed { background: #1565c0; color: #fff; border: none; padding: 10px 18px; font-size: 14px; font-weight: bold; border-radius: 4px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header><a class="header-logo" href="/">BeenVerified</a></header>
+  <main>
+    <h2>Opt Out Search</h2>
+    <form id="bv-search-form" style="margin-bottom: 24px; display: flex; gap: 12px; flex-wrap: wrap;">
+      <input type="text" name="firstName" placeholder="First Name" style="padding: 8px 12px; border: 1px solid #ccc; border-radius: 4px;">
+      <input type="text" name="lastName" placeholder="Last Name" style="padding: 8px 12px; border: 1px solid #ccc; border-radius: 4px;">
+      <select name="state" style="padding: 8px 12px; border: 1px solid #ccc; border-radius: 4px;">
+        <option value="">Select State</option>
+        <option value="IL">Illinois</option>
+        <option value="NY">New York</option>
+        <option value="TX">Texas</option>
+      </select>
+      <button type="submit" style="background: #1565c0; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">Search</button>
+    </form>
+    <h2>Search Results</h2>
+    <div class="optout-search-result">
+      <div>
+        <div class="result-name">John A Smith</div>
+        <div class="result-details">Age 42 · Springfield, IL · Relatives: Jane Smith</div>
+      </div>
+      <button class="btn-proceed" data-record-id="fixture-id-1">Proceed to Opt Out</button>
+    </div>
+    <div class="optout-search-result">
+      <div>
+        <div class="result-name">John B Smith</div>
+        <div class="result-details">Age 35 · Austin, TX · Relatives: Bob Smith</div>
+      </div>
+      <button class="btn-proceed" data-record-id="fixture-id-2">Proceed to Opt Out</button>
+    </div>
+  </main>
+</body>
+</html>

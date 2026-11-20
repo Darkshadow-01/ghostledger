@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<!--
+  Whitepages Search Results — Representative Fixture
+  INSPECTION STATUS: HTTP 403 (Cloudflare bot-block)
+  Fixture represents results page after human passes Turnstile challenge.
+  Purpose: Offline eval harness testing only.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>John Smith - Whitepages</title>
+  <style>
+    body { font-family: Helvetica, Arial, sans-serif; margin: 0; color: #1a1a1a; background: #f4f4f4; }
+    header { background: #1a1a1a; height: 56px; display: flex; align-items: center; padding: 0 20px; }
+    .header-logo { color: #fff; font-size: 22px; font-weight: bold; text-decoration: none; }
+    main { max-width: 1000px; margin: 20px auto; padding: 0 20px; }
+    h1 { font-size: 26px; margin-bottom: 6px; }
+    .meta { color: #555; font-size: 14px; margin-bottom: 20px; }
+    .result-card { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .result-name { font-size: 18px; font-weight: bold; color: #0073c2; }
+    .result-details { font-size: 14px; color: #555; margin-top: 4px; }
+    .result-action a { background: #0073c2; color: #fff; padding: 8px 14px; border-radius: 3px; text-decoration: none; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="header-logo" href="/">Whitepages</a>
+    <form id="wp-search-form" style="margin-left:auto; display:flex; gap:8px;">
+      <input type="text" name="who" placeholder="Name" style="padding:6px 10px; border-radius:3px; border:1px solid #ccc;">
+      <input type="text" name="where" placeholder="City, State" style="padding:6px 10px; border-radius:3px; border:1px solid #ccc;">
+      <button type="submit" style="background:#0073c2; color:#fff; border:none; padding:6px 12px; border-radius:3px; cursor:pointer;">Search</button>
+    </form>
+  </header>
+  <main>
+    <h1>John Smith</h1>
+    <p class="meta">Found in: New York, NY</p>
+    <div class="result-card">
+      <div>
+        <div class="result-name">John A Smith</div>
+        <div class="result-details">Age 42 · Springfield, IL · (555) 000-0001</div>
+      </div>
+      <div class="result-action"><a href="https://www.whitepages.com/name/John-Smith/fixture-id-1">View Details</a></div>
+    </div>
+    <div class="result-card">
+      <div>
+        <div class="result-name">John B Smith</div>
+        <div class="result-details">Age 35 · Austin, TX · (555) 000-0002</div>
+      </div>
+      <div class="result-action"><a href="https://www.whitepages.com/name/John-Smith/fixture-id-2">View Details</a></div>
+    </div>
+  </main>
+</body>
+</html>

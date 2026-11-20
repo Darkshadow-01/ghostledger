@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!--
+  Intelius Search — NO-LISTINGS Sanitized Fixture
+  Purpose: offline eval of found_if classification when the broker returns
+  zero results (listingState must classify 'not_found').
+  Zero PII: no person names, addresses, or phone numbers anywhere.
+  Navigation-free: search controls are NOT wrapped in a <form>, so the
+  runner's fill/click steps remain on this page (no re-routing to the
+  results fixture).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Intelius — No Results</title>
+  <style>
+    body { font-family: Helvetica, Arial, sans-serif; margin: 0; color: #16181d; background: #f4f5f7; }
+    header { background: #fff; height: 56px; box-shadow: 0 1px 3px rgba(0,0,0,.12); display: flex; align-items: center; padding: 0 20px; gap: 16px; }
+    .header-logo { font-size: 20px; font-weight: 700; text-decoration: none; color: #1a5fb4; }
+    .header-search-controls { margin-left: auto; display: flex; gap: 8px; }
+    input[name="q"] { padding: 7px 12px; border: 1px solid #ccc; border-radius: 3px; width: 260px; }
+    .header-search-button { background: #1a5fb4; color: #fff; border: none; padding: 7px 16px; border-radius: 3px; cursor: pointer; }
+    main { max-width: 860px; margin: 24px auto; padding: 0 20px; }
+    .empty-state { background: #fff; border: 1px dashed #c6ccd4; border-radius: 6px; padding: 40px; text-align: center; color: #555; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="header-logo" href="/">Intelius</a>
+    <div class="header-search-controls">
+      <input type="text" name="q" placeholder="Search by Name, Phone, Email">
+      <button class="header-search-button" type="button">Search</button>
+    </div>
+  </header>
+  <main>
+    <div class="empty-state">
+      <h2>No results found</h2>
+      <p>We could not find any listings matching that search. Try a different spelling or location.</p>
+    </div>
+  </main>
+</body>
+</html>

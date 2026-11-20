@@ -1,0 +1,113 @@
+# BeenVerified Opt-Out Spec
+# LIVE INSPECTION: 2026-11-16 — Cloudflare Turnstile blocked automated navigation
+# (HTTP 403, title: "Just a moment...", reCAPTCHA v3 + Turnstile on entry)
+# Redirect observed: /app/optout/search → /svc/optout/search/
+#
+# Key findings:
+#   - Cloudflare Turnstile on the ENTRY POINT (first page load, not just form submit)
+#   - A human browser session passes automatically; runner opens + pauses immediately
+#   - After Turnstile, form has: firstName, lastName, state dropdown, Search button
+#   - Results are JS-rendered; dynamic wait needed
+#   - Each result has a "Proceed to Opt Out" button
+#   - Opt-out form: input[type=email] + reCAPTCHA v2 checkbox + "Send Verification Email"
+#   - Final step: email confirmation link (same pattern as Spokeo)
+
+id: beenverified
+name: BeenVerified
+url_base: https://www.beenverified.com
+opt_out_type: captcha_gated
+recheck_days: 30
+found_if:
+  selector: ".optout-search-result"
+  description: "BeenVerified opt-out search renders one .optout-search-result row per match"
+notes: >
+  BeenVerified uses Cloudflare Turnstile on page entry — passes automatically
+  for human browser sessions. After entry, search by name + state, find your
+  record, click "Proceed to Opt Out", enter email, solve reCAPTCHA v2 checkbox,
+  click "Send Verification Email", then confirm via email link.
+  Bot-block status verified: 2026-11-16 (Turnstile + reCAPTCHA v3 on entry).
+  Actual opt-out form uses reCAPTCHA v2 (checkbox) per documented research.
+
+search_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture BeenVerified opt-out search page on arrival"
+
+  - action: pause_for_human
+    reason: captcha
+    instruction: >
+      BeenVerified shows a Cloudflare security check ('Just a moment...') on
+      first load. Wait for it to pass automatically in the browser.
+      Once the search form (with First Name, Last Name, State fields) is visible,
+      click Continue here.
+
+  - action: fill
+    selector: "input[name='firstName'], input[placeholder*='First Name' i]"
+    value: "{{name_first}}"
+    description: "Enter first name on BeenVerified opt-out search"
+    timeout_ms: 15000
+
+  - action: fill
+    selector: "input[name='lastName'], input[placeholder*='Last Name' i]"
+    value: "{{name_last}}"
+    description: "Enter last name on BeenVerified opt-out search"
+    timeout_ms: 10000
+
+  - action: select
+    selector: "select[name='state'], select[id*='state']"
+    value: "{{state}}"
+    description: "Select state from dropdown"
+    timeout_ms: 10000
+
+  - action: click
+    selector: "button[type='submit'], button:has-text('Search')"
+    description: "Click Search button"
+    timeout_ms: 10000
+
+  - action: wait
+    selector: ".optout-search-result, .record-card, [class*='result'], .person-row, button:has-text('Proceed to Opt Out')"
+    description: "Wait for JS-rendered search results (may take several seconds)"
+    timeout_ms: 30000
+
+  - action: screenshot
+    selector: body
+    description: "Capture search results (before evidence)"
+
+opt_out_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture BeenVerified opt-out submission form on arrival"
+
+  - action: fill
+    selector: "input[type='email'], input[name='email'], input[placeholder*='Email' i]"
+    value: "{{email}}"
+    description: "Enter your email to receive the removal confirmation"
+    timeout_ms: 10000
+
+  - action: screenshot
+    selector: body
+    description: "Capture form with email filled — before CAPTCHA"
+
+  - action: pause_for_human
+    reason: captcha
+    instruction: >
+      BeenVerified shows a reCAPTCHA v2 'I am not a robot' checkbox on this page.
+      Click the checkbox in the browser window. If an image challenge appears,
+      complete it. Once the checkbox shows a green checkmark, click Continue here.
+
+  - action: pause_for_human
+    reason: final_submit
+    instruction: >
+      The CAPTCHA is solved. Click 'Send Verification Email' in the browser,
+      then click Continue here to record the submission.
+
+  - action: screenshot
+    selector: body
+    description: "Capture confirmation screen after submission"
+
+  - action: pause_for_human
+    reason: email_check
+    instruction: >
+      BeenVerified sent a 'Verify Opt-Out' email to your address. Open the email,
+      click the verification link inside it, then return here and click Continue.
+      Removal is processed within 24–48 hours after the link is clicked.

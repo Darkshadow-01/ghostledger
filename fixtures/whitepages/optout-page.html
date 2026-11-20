@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<!--
+  Whitepages Suppression-Requests Page — Representative Fixture
+  Source: https://www.whitepages.com/suppression-requests
+  INSPECTION STATUS: Cloudflare Turnstile blocked automated navigation (timeout).
+  This fixture represents the page structure AFTER Turnstile passes (human session).
+  Selectors based on documented research + public Whitepages suppression flow docs.
+  Purpose: Offline eval harness testing only.
+
+  KEY SELECTORS (documented, not live-verified due to bot-block):
+    Profile URL input:  input[type="url"] or input with placeholder containing "URL"
+    Next button:        button with text "Next"
+    Remove Me button:   button with text "Remove Me" (shown after preview)
+    Reason dropdown:    select with removal reasons
+    Phone input:        input[type="tel"]
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Whitepages — Suppression Request</title>
+  <style>
+    body { font-family: Helvetica, Arial, sans-serif; margin: 0; color: #1a1a1a; background: #f4f4f4; }
+    header { background: #1a1a1a; height: 56px; display: flex; align-items: center; padding: 0 20px; }
+    .header-logo { color: #fff; font-size: 22px; font-weight: bold; text-decoration: none; }
+    main { max-width: 700px; margin: 40px auto; background: #fff; border-radius: 4px; padding: 40px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    h1 { font-size: 24px; margin-bottom: 10px; }
+    .subtitle { color: #555; font-size: 15px; margin-bottom: 30px; line-height: 1.6; }
+    label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+    input[type="url"], input[type="tel"], select {
+      display: block; width: 100%; padding: 12px; font-size: 16px;
+      border: 1px solid #ccc; border-radius: 3px; margin-bottom: 20px; box-sizing: border-box;
+    }
+    .btn-next { background: #0073c2; color: #fff; border: none; padding: 12px 30px; font-size: 16px; border-radius: 3px; cursor: pointer; }
+    .btn-remove { background: #c0392b; color: #fff; border: none; padding: 12px 30px; font-size: 16px; border-radius: 3px; cursor: pointer; display: none; }
+    .record-preview { background: #f9f9f9; border: 1px solid #ddd; border-radius: 3px; padding: 20px; margin-bottom: 20px; display: none; }
+    .record-preview.visible { display: block; }
+    .record-preview h3 { margin: 0 0 8px; }
+    .record-preview p { margin: 0; color: #555; font-size: 14px; }
+    .phone-section { display: none; }
+    .phone-section.visible { display: block; }
+    .step-indicator { color: #0073c2; font-size: 13px; font-weight: 600; margin-bottom: 20px; }
+  </style>
+</head>
+<body>
+  <header><a class="header-logo" href="/">Whitepages</a></header>
+  <main>
+    <div class="step-indicator">Step 1 of 3 — Enter Your Profile URL</div>
+    <h1>Remove My Information</h1>
+    <p class="subtitle">
+      To remove your listing from Whitepages, find your profile on the site,
+      copy the URL from your browser address bar, and paste it below.
+    </p>
+
+    <!-- STEP 1: URL entry -->
+    <form id="suppression-form">
+      <label for="wp-profile-url">Your Whitepages profile URL</label>
+      <input
+        type="url"
+        id="wp-profile-url"
+        name="url"
+        placeholder="https://www.whitepages.com/name/John-Smith/..."
+        required
+      >
+      <button type="submit" class="btn-next">Next</button>
+    </form>
+
+    <!-- STEP 2: Preview + Remove Me (shown after Next) -->
+    <div class="record-preview" id="record-preview">
+      <h3>Confirm this is your record</h3>
+      <p>John A. Smith · Age 42 · Springfield, IL</p>
+      <p style="margin-top:10px;">If this is your listing, select a reason below and click Remove Me.</p>
+      <br>
+      <label for="removal-reason">Reason for removal</label>
+      <select id="removal-reason" name="reason">
+        <option value="">— Select a reason —</option>
+        <option value="privacy">I want to keep my information private</option>
+        <option value="incorrect">My profile information is incorrect</option>
+        <option value="safety">Safety concern</option>
+        <option value="other">Other</option>
+      </select>
+      <button type="button" class="btn-remove" id="btn-remove-me">Remove Me</button>
+    </div>
+
+    <!-- STEP 3: Phone verification (shown after Remove Me) -->
+    <div class="phone-section" id="phone-section">
+      <div class="step-indicator">Step 3 of 3 — Phone Verification</div>
+      <h2 style="font-size:20px;">Verify your identity</h2>
+      <p class="subtitle">
+        Enter your phone number. You will receive an automated call or SMS
+        with a 4-digit verification code.
+      </p>
+      <label for="wp-phone">Your phone number</label>
+      <input type="tel" id="wp-phone" name="phone" placeholder="+1 (555) 000-0000">
+      <button type="button" class="btn-call" id="btn-call">Call Now to Verify</button>
+    </div>
+  </main>
+
+  <script>
+    document.getElementById('suppression-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const preview = document.getElementById('record-preview');
+      const btnRemove = document.getElementById('btn-remove-me');
+      const phone = document.getElementById('phone-section');
+      if (preview) preview.classList.add('visible');
+      if (btnRemove) btnRemove.style.display = 'inline-block';
+      // Automatically advance to phone verification in fixture
+      setTimeout(() => {
+        if (phone) phone.classList.add('visible');
+      }, 500);
+    });
+    document.getElementById('btn-remove-me')?.addEventListener('click', () => {
+      const phone = document.getElementById('phone-section');
+      if (phone) phone.classList.add('visible');
+    });
+  </script>
+</body>
+</html>

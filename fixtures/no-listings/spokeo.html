@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<!--
+  Spokeo Search — NO-LISTINGS Sanitized Fixture
+  Purpose: offline eval of found_if classification when the broker returns
+  zero results (listingState must classify 'not_found').
+  Zero PII: no person names, addresses, or phone numbers anywhere.
+  Navigation-free: search controls are NOT wrapped in a <form>, so the
+  runner's fill/click steps remain on this page (no re-routing to the
+  results fixture).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Spokeo — No Results</title>
+  <style>
+    body { font-family: Helvetica, Arial, sans-serif; margin: 0; color: #0e0f10; background: #f5f5f5; }
+    header { background: #fff; height: 60px; box-shadow: 0 2px 4px rgba(0,0,0,.1); display: flex; align-items: center; padding: 0 20px; gap: 20px; }
+    .header-logo { font-size: 20px; font-weight: bold; color: #007CC2; }
+    .header-search-button { background: #007CC2; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; }
+    input[name="q"] { flex: 1; padding: 8px 12px; border: 1px solid #ccc; border-radius: 4px; }
+    main { max-width: 900px; margin: 40px auto; padding: 0 20px; }
+    h2 { margin-bottom: 12px; }
+    .empty-state { background: #fff; border: 1px dashed #bbb; border-radius: 6px; padding: 40px; text-align: center; color: #555; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="header-logo">Spokeo</span>
+    <input name="q" type="text" placeholder="Enter Name" />
+    <button type="button" class="header-search-button">Search</button>
+  </header>
+  <main>
+    <h2>No results found</h2>
+    <div class="empty-state">Your search did not match any listings.</div>
+  </main>
+</body>
+</html>

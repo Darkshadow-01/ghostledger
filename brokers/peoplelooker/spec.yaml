@@ -1,0 +1,79 @@
+# PeopleLooker Opt-Out Spec
+# INSPECTION 2026-11-19 (R1: 5 attempts each):
+#   - opt-out: HTTP 403 5/5 (Cloudflare) → representative flow (BeenVerified precedent).
+#   - search: HTTP 200 but redirected to /people-search/ (0 result markers,
+#     name slug dropped by the site) → representative found_if below.
+
+id: peoplelooker
+name: PeopleLooker
+url_base: https://www.peoplelooker.com
+opt_out_url: https://www.peoplelooker.com/opt-out/
+opt_out_type: email
+jurisdiction: ccpa
+recheck_days: 30
+found_if:
+  selector: ".people-card"
+  description: "Representative PeopleLooker result card (opt-out/search blocked live 2026-11-19)"
+notes: >
+  PeopleLooker (EveryCheck family) removes listings via an emailed
+  confirmation link after submitting the listing URL + email. Bot-block on
+  /opt-out verified 2026-11-19 (403 5/5); flow selectors are representative.
+
+search_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture PeopleLooker search page before entering name"
+
+  - action: fill
+    selector: "input[name=\"q\"], input[type=\"search\"], input[placeholder*='Name' i]"
+    value: "{{name_first}} {{name_last}}"
+    description: "Fill name into PeopleLooker header search bar"
+    timeout_ms: 10000
+
+  - action: click
+    selector: ".header-search-button, button[type='submit']"
+    description: "Click search button"
+    timeout_ms: 10000
+
+  - action: wait
+    selector: ".people-card, .empty-state"
+    description: "Wait for search results or the no-results state"
+    timeout_ms: 20000
+
+  - action: screenshot
+    selector: body
+    description: "Capture search results page (before evidence)"
+
+opt_out_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture PeopleLooker opt-out form on arrival"
+
+  - action: fill
+    selector: "input[type=\"email\"], input[name=\"email\"]"
+    value: "{{email}}"
+    description: "Enter your email to receive the removal confirmation"
+    timeout_ms: 10000
+
+  - action: fill
+    selector: "input[name=\"url\"], input[type=\"url\"]"
+    value: "{{profile_url}}"
+    description: "Paste your PeopleLooker profile listing URL"
+    timeout_ms: 10000
+
+  - action: screenshot
+    selector: body
+    description: "Capture form with inputs filled"
+
+  - action: pause_for_human
+    reason: final_submit
+    instruction: >
+      Review the removal form in the browser, then click the submit button
+      yourself. Click Continue here once the confirmation screen appears.
+
+  - action: pause_for_human
+    reason: email_check
+    instruction: >
+      PeopleLooker sent a confirmation email to your address. Open the email,
+      click the verification link inside it, then return here and click
+      Continue. Removal is processed after the link is clicked.

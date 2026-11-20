@@ -1,0 +1,22 @@
+{
+  "name": "@ghostledger/evals",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "vitest run",
+    "eval": "vitest run",
+    "drift": "vitest run --config vitest.drift.config.ts"
+  },
+  "dependencies": {
+    "@ghostledger/core":   "workspace:*",
+    "@ghostledger/runner": "workspace:*",
+    "playwright":         "^1.49.1",
+    "yaml":               "^2.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "typescript":  "^5.7.2",
+    "vitest":      "^2.1.8"
+  }
+}

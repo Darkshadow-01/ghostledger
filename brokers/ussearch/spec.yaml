@@ -1,0 +1,69 @@
+# US Search Opt-Out Spec
+# INSPECTION 2026-11-19 (R1: 5 attempts each):
+#   - opt-out: interstitial served 5/5 (challenge on /opt-out)
+#     → representative opt-out flow (BeenVerified precedent).
+#   - search: LIVE HTTP 200 at /people-search/John-Smith —
+#     markers ol.topresults > li.topresult (3 forms) — used as found_if.
+# found_if selector below is LIVE-DERIVED from that capture.
+
+id: ussearch
+name: US Search
+url_base: https://www.ussearch.com
+opt_out_url: https://www.ussearch.com/opt-out
+opt_out_type: web_form
+jurisdiction: ccpa
+recheck_days: 30
+found_if:
+  selector: "li.topresult"
+  description: "US Search renders one li.topresult per match inside ol.topresults (live-derived 2026-11-19)"
+notes: >
+  US Search (MyLife family) accepts a direct web-form suppression request
+  with the listing URL. Bot-block on /opt-out verified 2026-11-19
+  (interstitial 5/5); search results page captured live the same day.
+
+search_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture US Search page before entering name"
+
+  - action: fill
+    selector: "input[name=\"q\"], input[type=\"search\"], input[placeholder*='Name' i]"
+    value: "{{name_first}} {{name_last}}"
+    description: "Fill name into US Search header search bar"
+    timeout_ms: 10000
+
+  - action: click
+    selector: ".header-search-button, button[type='submit']"
+    description: "Click search button"
+    timeout_ms: 10000
+
+  - action: wait
+    selector: "li.topresult, .empty-state"
+    description: "Wait for search results or the no-results state"
+    timeout_ms: 20000
+
+  - action: screenshot
+    selector: body
+    description: "Capture search results page (before evidence)"
+
+opt_out_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture US Search opt-out form on arrival"
+
+  - action: fill
+    selector: "input[name=\"url\"], input[type=\"url\"]"
+    value: "{{profile_url}}"
+    description: "Paste your US Search profile listing URL"
+    timeout_ms: 10000
+
+  - action: screenshot
+    selector: body
+    description: "Capture form with the listing URL filled"
+
+  - action: pause_for_human
+    reason: final_submit
+    instruction: >
+      Review the suppression form in the browser — confirm the record is
+      yours — then click the submit button yourself. Click Continue here once
+      the confirmation screen appears.

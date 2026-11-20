@@ -1,0 +1,67 @@
+# TruePeopleSearch Opt-Out Spec
+# INSPECTION 2026-11-19 (R1: 5 attempts each):
+#   - opt-out: HTTP 403 (Cloudflare) 5/5 → representative flow.
+#   - search: HTTP 403 (Cloudflare) 5/5 → representative found_if.
+# Both fixture families below follow the BeenVerified 403-precedent.
+
+id: truepeoplesearch
+name: TruePeopleSearch
+url_base: https://www.truepeoplesearch.com
+opt_out_url: https://www.truepeoplesearch.com/removal
+opt_out_type: web_form
+jurisdiction: ccpa
+recheck_days: 30
+found_if:
+  selector: ".tps-result"
+  description: "Representative TruePeopleSearch result row (bot-blocked live 2026-11-19)"
+notes: >
+  TruePeopleSearch removal: find your record via the search form, open the
+  listing, then submit the removal request directly on the site. Bot-block on
+  both entry points verified 2026-11-19 (403 5/5); selectors are representative.
+
+search_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture TruePeopleSearch search page before entering name"
+
+  - action: fill
+    selector: "input[name=\"q\"], input[type=\"search\"], input[placeholder*='Name' i]"
+    value: "{{name_first}} {{name_last}}"
+    description: "Fill name into TruePeopleSearch header search bar"
+    timeout_ms: 10000
+
+  - action: click
+    selector: ".header-search-button, button[type='submit']"
+    description: "Click search button"
+    timeout_ms: 10000
+
+  - action: wait
+    selector: ".tps-result, .empty-state"
+    description: "Wait for search results or the no-results state"
+    timeout_ms: 20000
+
+  - action: screenshot
+    selector: body
+    description: "Capture search results page (before evidence)"
+
+opt_out_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture TruePeopleSearch removal form on arrival"
+
+  - action: fill
+    selector: "input[name=\"url\"], input[type=\"url\"]"
+    value: "{{profile_url}}"
+    description: "Paste your TruePeopleSearch profile listing URL"
+    timeout_ms: 10000
+
+  - action: screenshot
+    selector: body
+    description: "Capture form with the listing URL filled"
+
+  - action: pause_for_human
+    reason: final_submit
+    instruction: >
+      Review the removal form in the browser — confirm the record is yours —
+      then click the submit button yourself. Click Continue here once the
+      confirmation screen appears.

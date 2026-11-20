@@ -1,0 +1,671 @@
+[
+  {
+    "broker_id": "intelius",
+    "name": "Intelius",
+    "opt_out_url": "https://www.intelius.com/opt-out",
+    "search_url": "https://www.intelius.com/people-search/John-Smith",
+    "expected_type": "email",
+    "opt_out_page": null,
+    "search_page": {
+      "status": 200,
+      "attempts": 1,
+      "final_url": "https://www.intelius.com/people-search/john-smith/",
+      "landmarks": {
+        "title": "1,000+ John Smith Nationwide: Background Check",
+        "h1": "1,000+ People Named John Smith: Background Records Nationwide",
+        "metaRobots": "index,follow",
+        "url": "https://www.intelius.com/people-search/John-Smith"
+      },
+      "forms": [
+        {
+          "index": 0,
+          "id": "form-search",
+          "action": "https://www.intelius.com/search/",
+          "method": "get",
+          "inputs": [
+            {
+              "tag": "input",
+              "type": "text",
+              "name": "firstName",
+              "id": null,
+              "placeholder": "e.g. John",
+              "required": false,
+              "selector": "[name=\"firstName\"]"
+            },
+            {
+              "tag": "input",
+              "type": "text",
+              "name": "lastName",
+              "id": null,
+              "placeholder": "e.g. Smith",
+              "required": false,
+              "selector": "[name=\"lastName\"]"
+            },
+            {
+              "tag": "select",
+              "type": "select-one",
+              "name": "state",
+              "id": "state-select",
+              "placeholder": null,
+              "required": false,
+              "selector": "#state-select"
+            },
+            {
+              "tag": "input",
+              "type": "hidden",
+              "name": "traffic[source]",
+              "id": null,
+              "placeholder": null,
+              "required": false,
+              "selector": "[name=\"traffic[source]\"]"
+            }
+          ],
+          "buttons": [
+            {
+              "tag": "button",
+              "type": "submit",
+              "text": "Search",
+              "selector": ".button-green"
+            }
+          ]
+        }
+      ],
+      "captchaSignals": {
+        "hasRecaptchaV2": false,
+        "hasRecaptchaV3": false,
+        "hasHcaptcha": false,
+        "hasTurnstile": false,
+        "iframeCount": 0,
+        "iframeSrcs": []
+      },
+      "resultMarkers": [
+        {
+          "tag": "table",
+          "classes": "table-results-summary",
+          "dataAttrs": []
+        }
+      ]
+    },
+    "errors": [
+      {
+        "page": "opt_out",
+        "error": "blocked after 5 attempts — last: status=200 interstitial=true"
+      }
+    ]
+  },
+  {
+    "broker_id": "radaris",
+    "name": "Radaris",
+    "opt_out_url": "https://radaris.com/removeInfo",
+    "search_url": "https://radaris.com/search?name=John+Smith",
+    "expected_type": "web_form",
+    "opt_out_page": {
+      "status": 200,
+      "attempts": 1,
+      "final_url": "https://radaris.com/removeInfo",
+      "landmarks": {
+        "title": "This Domain Has Been Transferred by Court Order — Radaris.com",
+        "h1": "This Domain Has Been Transferred by Court Order",
+        "metaRobots": "noindex, nofollow",
+        "url": "https://radaris.com/removeInfo"
+      },
+      "forms": [],
+      "captchaSignals": {
+        "hasRecaptchaV2": false,
+        "hasRecaptchaV3": false,
+        "hasHcaptcha": false,
+        "hasTurnstile": false,
+        "iframeCount": 0,
+        "iframeSrcs": []
+      },
+      "resultMarkers": []
+    },
+    "search_page": {
+      "status": 200,
+      "attempts": 1,
+      "final_url": "https://radaris.com/search?name=John+Smith",
+      "landmarks": {
+        "title": "This Domain Has Been Transferred by Court Order — Radaris.com",
+        "h1": "This Domain Has Been Transferred by Court Order",
+        "metaRobots": "noindex, nofollow",
+        "url": "https://radaris.com/search?name=John+Smith"
+      },
+      "forms": [],
+      "captchaSignals": {
+        "hasRecaptchaV2": false,
+        "hasRecaptchaV3": false,
+        "hasHcaptcha": false,
+        "hasTurnstile": false,
+        "iframeCount": 0,
+        "iframeSrcs": []
+      },
+      "resultMarkers": []
+    },
+    "errors": []
+  },
+  {
+    "broker_id": "fastpeoplesearch",
+    "name": "FastPeopleSearch",
+    "opt_out_url": "https://www.fastpeoplesearch.com/optout",
+    "search_url": "https://www.fastpeoplesearch.com/John-Smith",
+    "expected_type": "web_form",
+    "opt_out_page": null,
+    "search_page": null,
+    "errors": [
+      {
+        "page": "opt_out",
+        "error": "blocked after 5 attempts — last: status=403 interstitial=true"
+      },
+      {
+        "page": "search",
+        "error": "blocked after 5 attempts — last: status=403 interstitial=true"
+      }
+    ]
+  },
+  {
+    "broker_id": "truepeoplesearch",
+    "name": "TruePeopleSearch",
+    "opt_out_url": "https://www.truepeoplesearch.com/removal",
+    "search_url": "https://www.truepeoplesearch.com/results?name=John+Smith",
+    "expected_type": "web_form",
+    "opt_out_page": null,
+    "search_page": null,
+    "errors": [
+      {
+        "page": "opt_out",
+        "error": "blocked after 5 attempts — last: status=403 interstitial=false"
+      },
+      {
+        "page": "search",
+        "error": "blocked after 5 attempts — last: status=403 interstitial=false"
+      }
+    ]
+  },
+  {
+    "broker_id": "mylife",
+    "name": "MyLife",
+    "opt_out_url": "https://www.mylife.com/privacy/",
+    "search_url": "https://www.mylife.com/search?name=John+Smith",
+    "expected_type": "captcha_gated",
+    "opt_out_page": null,
+    "search_page": null,
+    "errors": [
+      {
+        "page": "opt_out",
+        "error": "blocked after 5 attempts — last: page.goto: net::ERR_CONNECTION_TIMED_OUT at https://www.mylife.com/privacy/\nCall log:\n\u001b[2m  - navigating to \"https://www.mylife.com/privacy/\", waiting until \"commit\"\u001b[22m\n"
+      },
+      {
+        "page": "search",
+        "error": "blocked after 5 attempts — last: page.goto: net::ERR_CONNECTION_TIMED_OUT at https://www.mylife.com/search?name=John+Smith\nCall log:\n\u001b[2m  - navigating to \"https://www.mylife.com/search?name=John+Smith\", waiting until \"commit\"\u001b[22m\n"
+      }
+    ]
+  },
+  {
+    "broker_id": "ussearch",
+    "name": "US Search",
+    "opt_out_url": "https://www.ussearch.com/opt-out",
+    "search_url": "https://www.ussearch.com/people-search/John-Smith",
+    "expected_type": "web_form",
+    "opt_out_page": null,
+    "search_page": {
+      "status": 200,
+      "attempts": 1,
+      "final_url": "https://www.ussearch.com/people-search/John-Smith",
+      "landmarks": {
+        "title": "John Smith Address & Phone Number | US Search",
+        "h1": "John Smith 2,474 people found",
+        "metaRobots": null,
+        "url": "https://www.ussearch.com/people-search/John-Smith"
+      },
+      "forms": [
+        {
+          "index": 0,
+          "id": null,
+          "action": "https://www.ussearch.com/search/",
+          "method": "get",
+          "inputs": [
+            {
+              "tag": "input",
+              "type": "hidden",
+              "name": "traffic[source]",
+              "id": null,
+              "placeholder": null,
+              "required": false,
+              "selector": "[name=\"traffic[source]\"]"
+            },
+            {
+              "tag": "input",
+              "type": "text",
+              "name": "firstName",
+              "id": null,
+              "placeholder": "First name",
+              "required": false,
+              "selector": "[name=\"firstName\"]"
+            },
+            {
+              "tag": "input",
+              "type": "text",
+              "name": "lastName",
+              "id": null,
+              "placeholder": "Last name",
+              "required": false,
+              "selector": "[name=\"lastName\"]"
+            },
+            {
+              "tag": "input",
+              "type": "text",
+              "name": "city",
+              "id": null,
+              "placeholder": "City",
+              "required": false,
+              "selector": "[name=\"city\"]"
+            },
+            {
+              "tag": "select",
+              "type": "select-one",
+              "name": "state",
+              "id": null,
+              "placeholder": null,
+              "required": false,
+              "selector": "[name=\"state\"]"
+            }
+          ],
+          "buttons": [
+            {
+              "tag": "button",
+              "type": "submit",
+              "text": "Search",
+              "selector": ".clean-search__submit"
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "id": null,
+          "action": "https://www.ussearch.com/phone/search/",
+          "method": "get",
+          "inputs": [
+            {
+              "tag": "input",
+              "type": "hidden",
+              "name": "traffic[source]",
+              "id": null,
+              "placeholder": null,
+              "required": false,
+              "selector": "[name=\"traffic[source]\"]"
+            },
+            {
+              "tag": "input",
+              "type": "tel",
+              "name": "phone",
+              "id": null,
+              "placeholder": "e.g. (555) 123-4567",
+              "required": false,
+              "selector": "[name=\"phone\"]"
+            }
+          ],
+          "buttons": [
+            {
+              "tag": "button",
+              "type": "submit",
+              "text": "Search",
+              "selector": ".clean-search__submit"
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "id": null,
+          "action": "https://www.ussearch.com/address/search/",
+          "method": "get",
+          "inputs": [
+            {
+              "tag": "input",
+              "type": "hidden",
+              "name": "traffic[source]",
+              "id": null,
+              "placeholder": null,
+              "required": false,
+              "selector": "[name=\"traffic[source]\"]"
+            },
+            {
+              "tag": "input",
+              "type": "text",
+              "name": "street",
+              "id": null,
+              "placeholder": "e.g. 200 B St",
+              "required": false,
+              "selector": "[name=\"street\"]"
+            },
+            {
+              "tag": "input",
+              "type": "text",
+              "name": "city",
+              "id": null,
+              "placeholder": "City",
+              "required": false,
+              "selector": "[name=\"city\"]"
+            },
+            {
+              "tag": "select",
+              "type": "select-one",
+              "name": "state",
+              "id": null,
+              "placeholder": null,
+              "required": false,
+              "selector": "[name=\"state\"]"
+            }
+          ],
+          "buttons": [
+            {
+              "tag": "button",
+              "type": "submit",
+              "text": "Search",
+              "selector": ".clean-search__submit"
+            }
+          ]
+        }
+      ],
+      "captchaSignals": {
+        "hasRecaptchaV2": false,
+        "hasRecaptchaV3": false,
+        "hasHcaptcha": false,
+        "hasTurnstile": false,
+        "iframeCount": 1,
+        "iframeSrcs": [
+          "https://portal.audioeye.com/accessibility-statement.html?domain=ussearch.com/"
+        ]
+      },
+      "resultMarkers": [
+        {
+          "tag": "ol",
+          "classes": "topresults",
+          "dataAttrs": []
+        },
+        {
+          "tag": "li",
+          "classes": "topresult",
+          "dataAttrs": []
+        },
+        {
+          "tag": "p",
+          "classes": "topresult__text",
+          "dataAttrs": []
+        },
+        {
+          "tag": "li",
+          "classes": "topresult",
+          "dataAttrs": []
+        },
+        {
+          "tag": "p",
+          "classes": "topresult__text",
+          "dataAttrs": []
+        },
+        {
+          "tag": "li",
+          "classes": "topresult",
+          "dataAttrs": []
+        },
+        {
+          "tag": "p",
+          "classes": "topresult__text",
+          "dataAttrs": []
+        },
+        {
+          "tag": "article",
+          "classes": "serp-card",
+          "dataAttrs": []
+        },
+        {
+          "tag": "div",
+          "classes": "serp-card__age",
+          "dataAttrs": []
+        },
+        {
+          "tag": "span",
+          "classes": "serp-card__age-label",
+          "dataAttrs": []
+        },
+        {
+          "tag": "span",
+          "classes": "serp-card__age-value",
+          "dataAttrs": []
+        },
+        {
+          "tag": "div",
+          "classes": "serp-card__main",
+          "dataAttrs": []
+        },
+        {
+          "tag": "div",
+          "classes": "serp-card__name-row",
+          "dataAttrs": []
+        },
+        {
+          "tag": "h2",
+          "classes": "serp-card__name",
+          "dataAttrs": []
+        },
+        {
+          "tag": "p",
+          "classes": "serp-card__location",
+          "dataAttrs": []
+        },
+        {
+          "tag": "dl",
+          "classes": "serp-card__facts",
+          "dataAttrs": []
+        },
+        {
+          "tag": "div",
+          "classes": "serp-card__fact",
+          "dataAttrs": []
+        },
+        {
+          "tag": "div",
+          "classes": "serp-card__fact",
+          "dataAttrs": []
+        },
+        {
+          "tag": "div",
+          "classes": "serp-card__fact",
+          "dataAttrs": []
+        },
+        {
+          "tag": "div",
+          "classes": "serp-card__fact",
+          "dataAttrs": []
+        },
+        {
+          "tag": "div",
+          "classes": "serp-card__fact",
+          "dataAttrs": []
+        },
+        {
+          "tag": "div",
+          "classes": "serp-card__footer",
+          "dataAttrs": []
+        },
+        {
+          "tag": "a",
+          "classes": "serp-card__phone-cta",
+          "dataAttrs": []
+        },
+        {
+          "tag": "div",
+          "classes": "serp-card__actions",
+          "dataAttrs": []
+        },
+        {
+          "tag": "div",
+          "classes": "serp-card__avail",
+          "dataAttrs": []
+        }
+      ]
+    },
+    "errors": [
+      {
+        "page": "opt_out",
+        "error": "blocked after 5 attempts — last: status=200 interstitial=true"
+      }
+    ]
+  },
+  {
+    "broker_id": "peekyou",
+    "name": "PeekYou",
+    "opt_out_url": "https://www.peekyou.com/about/contact/optout.aspx",
+    "search_url": "https://www.peekyou.com/John-Smith",
+    "expected_type": "email",
+    "opt_out_page": {
+      "status": 200,
+      "attempts": 1,
+      "final_url": "https://www.peekyou.com/about/contact/optout.aspx",
+      "landmarks": {
+        "title": "Domain Update — PeekYou.com",
+        "h1": "Domain Update",
+        "metaRobots": "noindex, nofollow",
+        "url": "https://www.peekyou.com/about/contact/optout.aspx"
+      },
+      "forms": [],
+      "captchaSignals": {
+        "hasRecaptchaV2": false,
+        "hasRecaptchaV3": false,
+        "hasHcaptcha": false,
+        "hasTurnstile": false,
+        "iframeCount": 0,
+        "iframeSrcs": []
+      },
+      "resultMarkers": []
+    },
+    "search_page": {
+      "status": 200,
+      "attempts": 1,
+      "final_url": "https://www.peekyou.com/John-Smith",
+      "landmarks": {
+        "title": "Domain Update — PeekYou.com",
+        "h1": "Domain Update",
+        "metaRobots": "noindex, nofollow",
+        "url": "https://www.peekyou.com/John-Smith"
+      },
+      "forms": [],
+      "captchaSignals": {
+        "hasRecaptchaV2": false,
+        "hasRecaptchaV3": false,
+        "hasHcaptcha": false,
+        "hasTurnstile": false,
+        "iframeCount": 0,
+        "iframeSrcs": []
+      },
+      "resultMarkers": []
+    },
+    "errors": []
+  },
+  {
+    "broker_id": "peoplelooker",
+    "name": "PeopleLooker",
+    "opt_out_url": "https://www.peoplelooker.com/opt-out/",
+    "search_url": "https://www.peoplelooker.com/people-search/John-Smith",
+    "expected_type": "email",
+    "opt_out_page": null,
+    "search_page": {
+      "status": 200,
+      "attempts": 1,
+      "final_url": "https://www.peoplelooker.com/people-search/",
+      "landmarks": {
+        "title": "People Search - Search Social Media Profiles - Find People, Friends & Relatives | PeopleLooker",
+        "h1": "People Lookup",
+        "metaRobots": null,
+        "url": "https://www.peoplelooker.com/people-search/John-Smith"
+      },
+      "forms": [
+        {
+          "index": 0,
+          "id": "search-form",
+          "action": "https://www.peoplelooker.com/lp/6b8dbc/2/loading",
+          "method": "get",
+          "inputs": [
+            {
+              "tag": "input",
+              "type": "text",
+              "name": "fn",
+              "id": "fn",
+              "placeholder": "First Name",
+              "required": false,
+              "selector": "#fn"
+            },
+            {
+              "tag": "input",
+              "type": "text",
+              "name": "ln",
+              "id": "ln",
+              "placeholder": "Last Name",
+              "required": false,
+              "selector": "#ln"
+            },
+            {
+              "tag": "input",
+              "type": "text",
+              "name": "city",
+              "id": "city",
+              "placeholder": "City",
+              "required": false,
+              "selector": "#city"
+            },
+            {
+              "tag": "select",
+              "type": "select-one",
+              "name": "state",
+              "id": "state",
+              "placeholder": null,
+              "required": false,
+              "selector": "#state"
+            }
+          ],
+          "buttons": [
+            {
+              "tag": "button",
+              "type": "submit",
+              "text": "Search",
+              "selector": ".btn"
+            }
+          ]
+        }
+      ],
+      "captchaSignals": {
+        "hasRecaptchaV2": false,
+        "hasRecaptchaV3": false,
+        "hasHcaptcha": false,
+        "hasTurnstile": false,
+        "iframeCount": 0,
+        "iframeSrcs": []
+      },
+      "resultMarkers": []
+    },
+    "errors": [
+      {
+        "page": "opt_out",
+        "error": "blocked after 5 attempts — last: status=403 interstitial=true"
+      }
+    ]
+  },
+  {
+    "broker_id": "peoplefinders",
+    "name": "PeopleFinders",
+    "opt_out_url": "https://www.peoplefinders.com/opt-out",
+    "search_url": "https://www.peoplefinders.com/people-search/John-Smith",
+    "expected_type": "web_form",
+    "opt_out_page": null,
+    "search_page": null,
+    "errors": [
+      {
+        "page": "opt_out",
+        "error": "blocked after 5 attempts — last: status=403 interstitial=true"
+      },
+      {
+        "page": "search",
+        "error": "blocked after 5 attempts — last: status=403 interstitial=true"
+      }
+    ]
+  }
+]

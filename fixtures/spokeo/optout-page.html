@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<!--
+  Spokeo Opt-Out Page — Sanitized Fixture
+  Source: https://www.spokeo.com/optout (HTTP 200)
+  Captured: 2026-11-16 via headed Playwright inspection
+  Sanitized: scripts removed, PII placeholders only
+  Purpose: Offline eval harness testing only. Not for production use.
+
+  VERIFIED SELECTORS (from live DOM inspection):
+    Profile URL input: input[name="url"]  (type=url, placeholder="Enter URL here", required)
+    Email input:       input[name="email"] (type=email, placeholder="Enter email address here", required)
+    Submit button:     button.responsive-button (type=submit, text="OPT OUT")
+    Search input:      input[name="q"]    (type=text, header search bar)
+    Search button:     button.header-search-button (type=submit)
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Spokeo | People Search | Opt Out</title>
+  <style>
+    body { font-family: Helvetica, Arial, sans-serif; margin: 0; color: #0e0f10; background: #f5f5f5; }
+    header { background: #fff; height: 60px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display: flex; align-items: center; padding: 0 20px; }
+    .header-logo { font-size: 20px; font-weight: bold; color: #007CC2; text-decoration: none; }
+    .header-search-wrapper { margin-left: 20px; flex: 1; }
+    .header-search-wrapper form { display: flex; gap: 8px; }
+    input[name="q"] { flex: 1; padding: 8px 12px; font-size: 16px; border: 1px solid #ddd; border-radius: 2px; }
+    .header-search-button { background: none; border: none; cursor: pointer; font-size: 20px; padding: 8px; }
+    main { max-width: 800px; margin: 40px auto; padding: 0 20px; background: #fff; }
+    h1 { font-size: 28px; text-align: center; padding: 40px 0 20px; color: #0e0f10; }
+    .opt-out-description { color: #33393C; font-size: 16px; line-height: 1.5; margin-bottom: 20px; }
+    .opt-out-form { padding: 30px 0; }
+    .opt-out-form label { display: block; font-size: 14px; margin-bottom: 6px; color: #33393C; font-weight: 600; }
+    .opt-out-form input[type="url"],
+    .opt-out-form input[type="email"] {
+      display: block; width: 100%; padding: 12px; font-size: 16px;
+      border: 1px solid #ddd; border-radius: 2px; margin-bottom: 20px;
+      box-sizing: border-box;
+    }
+    .responsive-button {
+      background: #007CC2; color: #fff; border: none; padding: 12px 30px;
+      font-size: 16px; font-weight: bold; border-radius: 2px; cursor: pointer;
+      text-transform: uppercase; display: block; width: 100%;
+    }
+    .responsive-button:hover { background: #089FE4; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="header-logo" href="/">Spokeo</a>
+    <div class="header-search-wrapper">
+      <form action="/search">
+        <input type="text" name="q" placeholder="Search by Name, Phone, Email, Username, or Address" autocomplete="off">
+        <input type="hidden" name="suggestion" value="">
+        <button class="header-search-button" type="submit" aria-label="Search">🔍</button>
+      </form>
+    </div>
+  </header>
+
+  <main>
+    <h1>Opt Out Your Listing from Spokeo</h1>
+
+    <p class="opt-out-description">
+      To opt out a listing from Spokeo, please enter the URL of the profile.
+      Your opt-out request should be processed in 24–48 hours.
+    </p>
+    <p class="opt-out-description">
+      After submitting, you will receive a confirmation email. Click the link
+      in the email to finalize your removal request.
+    </p>
+
+    <!-- VERIFIED OPT-OUT FORM: action="/optout", method="get" -->
+    <div class="opt-out-form">
+      <form action="https://www.spokeo.com/optout" method="get">
+        <label for="spokeo-url">Your Spokeo profile URL</label>
+        <input
+          type="url"
+          name="url"
+          id="spokeo-url"
+          placeholder="Enter URL here"
+          required
+          value=""
+        >
+
+        <label for="spokeo-email">Your email address</label>
+        <input
+          type="email"
+          name="email"
+          id="spokeo-email"
+          placeholder="Enter email address here"
+          required
+          value=""
+        >
+
+        <!-- NOTE: reCAPTCHA is injected client-side on submit click.
+             Not present at page load. pause_for_human(captcha) covers this. -->
+
+        <button type="submit" class="responsive-button">OPT OUT</button>
+      </form>
+    </div>
+  </main>
+</body>
+</html>

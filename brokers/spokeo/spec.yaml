@@ -1,0 +1,91 @@
+# Spokeo Opt-Out Spec
+# LIVE VERIFIED: 2026-11-16 via headed Playwright inspection (HTTP 200)
+#
+# Key findings from live DOM inspection:
+#   - Opt-out form: action="https://www.spokeo.com/optout" method="get"
+#   - Profile URL input: input[type=url][name="url"] placeholder="Enter URL here" required
+#   - Email input:       input[type=email][name="email"] placeholder="Enter email address here" required
+#   - Submit button:     button.responsive-button text="OPT OUT"
+#   - NO CAPTCHA at page-load. CAPTCHA is injected client-side on submit click.
+#     → pause_for_human(captcha) placed before final_submit covers this.
+#   - Search URL pattern: https://www.spokeo.com/{FirstName}-{LastName}
+#   - Search results page loads at: https://www.spokeo.com/John-Smith (name slug)
+
+id: spokeo
+name: Spokeo
+url_base: https://www.spokeo.com
+opt_out_type: email
+recheck_days: 30
+found_if:
+  selector: ".card[data-name]"
+  description: "Each Spokeo search-result person card carries data-name; presence means a listing exists"
+notes: >
+  Spokeo opt-out requires pasting the specific profile listing URL + your email.
+  On form submit, a reCAPTCHA is injected client-side (not present at page load).
+  After submission, Spokeo sends a confirmation email with a unique link.
+  Clicking the email link finalizes removal (processed within 24-48 hours).
+  Search URL pattern: https://www.spokeo.com/{First}-{Last}
+
+search_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture search page before entering name"
+
+  - action: fill
+    selector: "[name=\"q\"]"
+    value: "{{name_first}} {{name_last}}"
+    description: "Fill name into Spokeo header search bar"
+    timeout_ms: 10000
+
+  - action: click
+    selector: ".header-search-button"
+    description: "Click search button"
+    timeout_ms: 10000
+
+  - action: wait
+    selector: ".card, .person-card, [data-name], h2"
+    description: "Wait for search results to load"
+    timeout_ms: 20000
+
+  - action: screenshot
+    selector: body
+    description: "Capture search results page (before evidence)"
+
+opt_out_flow:
+  - action: screenshot
+    selector: body
+    description: "Capture opt-out page on arrival"
+
+  - action: fill
+    selector: "[name=\"url\"]"
+    value: "{{profile_url}}"
+    description: "Paste the Spokeo profile listing URL (copy from your browser address bar when viewing your record)"
+    timeout_ms: 10000
+
+  - action: fill
+    selector: "[name=\"email\"]"
+    value: "{{email}}"
+    description: "Enter your email address to receive the removal confirmation link"
+    timeout_ms: 10000
+
+  - action: screenshot
+    selector: body
+    description: "Capture form with inputs filled — before CAPTCHA trigger"
+
+  - action: pause_for_human
+    reason: captcha
+    instruction: >
+      Spokeo injects a CAPTCHA when you click OPT OUT. Click the 'OPT OUT'
+      button in the browser — if a CAPTCHA appears, solve it. Then click
+      Continue here once the success/confirmation screen is shown.
+
+  - action: screenshot
+    selector: body
+    description: "Capture confirmation screen after submission"
+
+  - action: pause_for_human
+    reason: email_check
+    instruction: >
+      Spokeo has sent a confirmation email to your address. Open the email,
+      click the confirmation link inside it, then return here and click Continue.
+      Removal is processed within 24–48 hours after the link is clicked.

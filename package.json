@@ -1,0 +1,24 @@
+{
+  "name": "ghostledger",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@9.14.2",
+  "scripts": {
+    "build":     "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test":      "turbo run test",
+    "eval":      "turbo run eval",
+    "e2e":       "turbo run e2e",
+    "drift":     "pnpm --filter @ghostledger/core build && pnpm --filter @ghostledger/runner build && pnpm --filter @ghostledger/evals drift",
+    "dev":       "turbo run dev --parallel"
+  },
+  "devDependencies": {
+    "turbo":          "^2.3.3",
+    "typescript":     "^5.7.2",
+    "@types/node":    "^22.10.1"
+  },
+  "dependencies": {
+    "zod":  "^3.23.8",
+    "yaml": "^2.6.1"
+  }
+}
