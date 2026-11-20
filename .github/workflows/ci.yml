@@ -1,0 +1,47 @@
+name: CI
+
+# 100% offline gates: fixtures + local mock broker only, no secrets, no network
+# to brokers. `pnpm drift` lives in drift.yml and is never referenced here.
+on:
+  push:
+  pull_request:
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm before setup-node so its pnpm cache is available.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.14.2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies (exact lockfile)
+        run: pnpm install --frozen-lockfile
+
+      # Browsers are shared through the pnpm store cache; resolve playwright
+      # through a package that declares it (the root does not).
+      - name: Install Playwright Chromium
+        run: pnpm --filter @ghostledger/runner exec playwright install --with-deps chromium
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit & integration tests
+        run: pnpm test
+
+      - name: Offline broker evals
+        run: pnpm eval
+
+      - name: Build
+        run: pnpm build
+
+      - name: End-to-end tests
+        run: pnpm e2e
