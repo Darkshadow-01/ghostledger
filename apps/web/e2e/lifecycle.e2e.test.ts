@@ -57,6 +57,11 @@ describe('Phase B lifecycle e2e', () => {
     await expectVisible(page().getByText('Tracked Data Brokers'));
   });
 
+  it('serves a favicon so the browser console never logs a 404 on boot', async () => {
+    const res = await page().request.get(`${base()}/favicon.ico`);
+    expect(res.status()).toBe(200);
+  });
+
   it('pre-flight gate blocks an opt-out missing the required profile_url', async () => {
     await page().goto(`${base()}/broker/spokeo`);
     await page().getByRole('button', { name: /Launch Assisted Removal/ }).click();
