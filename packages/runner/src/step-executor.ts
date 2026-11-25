@@ -10,6 +10,27 @@ export class AbortedByHumanError extends Error {
   }
 }
 
+/** Hard cap on one pause_for_human wait — a human who never comes back (P1-2). */
+export const DEFAULT_PAUSE_TIMEOUT_MS = 300_000;
+
+/**
+ * Bounds an otherwise unbounded await. The losing timer is always cleared, so
+ * a wait that settled normally cannot keep the process alive afterwards.
+ */
+async function withDeadline<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms}ms`)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Safely interpolates {{template_keys}} using user profile data.
  * Throws if a required placeholder cannot be resolved.
@@ -51,6 +72,7 @@ export async function executeStep(
     profile: RunnerProfile;
     screenshotsDir: string;
     pauseForHuman: PauseForHuman;
+    pauseTimeoutMs?: number | undefined;
   },
 ): Promise<StepExecutionResult> {
   const startTime = Date.now();
@@ -71,7 +93,13 @@ export async function executeStep(
       screenshotBefore,
     };
 
-    const result = await options.pauseForHuman(ctx);
+    // P1-2: awaiting a human with no deadline is what left sessions paused and
+    // Chromium alive forever — the flow must settle on its own.
+    const result = await withDeadline(
+      options.pauseForHuman(ctx),
+      options.pauseTimeoutMs ?? DEFAULT_PAUSE_TIMEOUT_MS,
+      'pause_for_human',
+    );
 
     if (result.action === 'abort') {
       throw new AbortedByHumanError(result.userNotes ?? 'User aborted during verification gate');

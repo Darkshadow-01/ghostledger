@@ -12,8 +12,10 @@ import type { PauseForHuman, RunnerProfile } from '../types.js';
 /**
  * The opt-out flow must start at spec.opt_out_url when declared — appending
  * /optout to url_base is wrong for 6 of the 7 Phase C brokers. A local
- * recording server (no rewrite map, no network) asserts the FIRST requested
- * path for both the declared and the fallback case.
+ * recording server (no network) asserts the FIRST requested path for both
+ * the declared and the fallback case. Specs are https-only (P1-1), so the
+ * spec carries an https base and a rewrite map points it at the local
+ * http server — exactly what getMockUrlRewriteMap does in the web layer.
  */
 
 const pauseForHuman: PauseForHuman = async () => ({ action: 'continue' });
@@ -93,7 +95,22 @@ describe('opt-out navigation URL', () => {
       os.tmpdir(),
       `ghostledger-optout-url-${crypto.randomBytes(6).toString('hex')}`,
     );
-    const runner = new FlowRunner({ headless: true, screenshotsDir, pauseForHuman });
+    // Specs are https-only (P1-1), so rewrite every start URL the flow could
+    // derive onto the local http recording server — swapping the scheme only,
+    // so the first recorded path is still whichever one the runner picked.
+    const rewriteMap: Record<string, string> = {};
+    for (const candidate of [spec.opt_out_url, `${spec.url_base}/optout`]) {
+      if (!candidate) continue;
+      const local = new URL(candidate);
+      local.protocol = 'http:';
+      rewriteMap[candidate] = local.toString();
+    }
+    const runner = new FlowRunner({
+      headless: true,
+      screenshotsDir,
+      pauseForHuman,
+      urlRewriteMap: rewriteMap,
+    });
     const result = await runner.runFlow(spec, 'opt_out', profile);
     expect(result.completed, `flow error: ${result.error ?? 'none'}`).toBe(true);
     return server!.requests;
@@ -101,14 +118,14 @@ describe('opt-out navigation URL', () => {
 
   it('navigates to spec.opt_out_url when declared', async () => {
     server = await startRecordingServer();
-    const base = `http://127.0.0.1:${server.port}`;
+    const base = `https://127.0.0.1:${server.port}`;
     const requests = await runOptOut(makeSpec(base, `${base}/opt-out`));
     expect(requests[0]).toBe('/opt-out');
   }, 30_000);
 
   it('falls back to ${url_base}/optout when opt_out_url is omitted', async () => {
     server = await startRecordingServer();
-    const requests = await runOptOut(makeSpec(`http://127.0.0.1:${server.port}`));
+    const requests = await runOptOut(makeSpec(`https://127.0.0.1:${server.port}`));
     expect(requests[0]).toBe('/optout');
   }, 30_000);
 });

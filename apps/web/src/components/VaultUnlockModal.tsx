@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { unlockWithPassword } from '@/actions/account';
+import { AccountCorruptedReset } from './AccountCorruptedReset';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useModalFocus } from '@/lib/useModalFocus';
@@ -30,6 +31,9 @@ function UnlockDialog({ onDismiss }: { onDismiss: () => void }) {
   const [password, setPassword] = useState('');
   const [revealed, setRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Damaged account file: no password can ever work, so offer the reset
+  // instead of inviting retries (HARDENING-AUDIT.md P1-5).
+  const [corrupted, setCorrupted] = useState(false);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   // Escape closes the dialog (§4.7); focus starts on the password input,
@@ -46,6 +50,7 @@ function UnlockDialog({ onDismiss }: { onDismiss: () => void }) {
       if (res.success) {
         router.refresh();
       } else {
+        setCorrupted(res.corrupted === true);
         setError(res.error ?? 'Invalid password');
       }
     } catch (err: unknown) {
@@ -124,6 +129,8 @@ function UnlockDialog({ onDismiss }: { onDismiss: () => void }) {
             First time? Set up your vault
           </Link>
         </p>
+
+        {corrupted && <AccountCorruptedReset />}
       </div>
     </div>
   );

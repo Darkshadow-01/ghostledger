@@ -2,7 +2,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { assertSafetyInvariants, requireFoundIf, runPreFlight, type BrokerSpec } from '@ghostledger/core';
 import type { RunnerProfile, PauseForHuman, FlowExecutionResult, StepExecutionResult } from './types.js';
 import { executeStep, AbortedByHumanError } from './step-executor.js';
-import { gotoCommitBounded } from './navigation.js';
+import { assertNavigableUrl, gotoCommitBounded } from './navigation.js';
 
 export interface RunnerOptions {
   headless?: boolean;
@@ -16,6 +16,40 @@ export interface RunnerOptions {
    * (synthetic profile, no vault exists) and is treated as unlocked.
    */
   vaultUnlocked?: boolean;
+  /** Hard cap on a single pause_for_human wait. Default 5 minutes. */
+  pauseTimeoutMs?: number;
+  /** Hard cap on the whole flow. Default 10 minutes. */
+  totalTimeoutMs?: number;
+}
+
+/** Nothing may hang forever: the flow gets a total budget on top of its
+ *  per-step and per-pause bounds (HARDENING-AUDIT.md P1-2). */
+export const DEFAULT_TOTAL_TIMEOUT_MS = 600_000;
+
+/**
+ * Starting URL for a flow: caller-supplied, else the spec's entry point,
+ * then rewritten to the local mock origin when a rewrite map is active.
+ */
+function resolveTargetUrl(
+  spec: BrokerSpec,
+  flowKind: 'search' | 'opt_out',
+  initialUrl: string | undefined,
+  rewriteMap: Record<string, string> | undefined,
+): string {
+  let targetUrl =
+    initialUrl ??
+    (flowKind === 'search'
+      ? spec.url_base
+      : (spec.opt_out_url ?? `${spec.url_base}/optout`));
+  if (rewriteMap) {
+    for (const [pattern, replacement] of Object.entries(rewriteMap)) {
+      if (targetUrl.includes(pattern)) {
+        targetUrl = replacement;
+        break;
+      }
+    }
+  }
+  return targetUrl;
 }
 
 export class FlowRunner {
@@ -45,11 +79,19 @@ export class FlowRunner {
     });
     assertSafetyInvariants(spec);
 
+    // 2. Resolve + gate the starting URL BEFORE launching a browser: a
+    //    refused scheme must not leave an orphan Chromium behind (P1-1).
+    const targetUrl = resolveTargetUrl(spec, flowKind, initialUrl, this.options.urlRewriteMap);
+    assertNavigableUrl(
+      targetUrl,
+      Boolean(this.options.urlRewriteMap) || Boolean(process.env.GHOSTLEDGER_MOCK_BROKERS),
+    );
+
     const steps = flowKind === 'search' ? spec.search_flow : spec.opt_out_flow;
     const stepResults: StepExecutionResult[] = [];
     const evidencePaths: string[] = [];
 
-    // 2. Launch browser with incognito context
+    // 3. Launch browser with incognito context
     const browser: Browser = await chromium.launch({
       headless: this.options.headless ?? false,
     });
@@ -61,91 +103,95 @@ export class FlowRunner {
 
     const page: Page = await context.newPage();
 
-    try {
-      // 3. Resolve starting URL
-      let targetUrl =
-        initialUrl ??
-        (flowKind === 'search'
-          ? spec.url_base
-          : (spec.opt_out_url ?? `${spec.url_base}/optout`));
+    const body = async (): Promise<FlowExecutionResult> => {
+      try {
+        // Commit-level wait + bounded readyState poll — challenge-gated entry
+        // points replace their document, and a stalled page must fail bounded.
+        await gotoCommitBounded(page, targetUrl);
 
-      if (this.options.urlRewriteMap) {
-        for (const [pattern, replacement] of Object.entries(this.options.urlRewriteMap)) {
-          if (targetUrl.includes(pattern)) {
-            targetUrl = replacement;
-            break;
+        // Execute flow steps sequentially
+        for (let i = 0; i < steps.length; i++) {
+          const step = steps[i]!;
+          const res = await executeStep(page, step, i, {
+            brokerId: spec.id,
+            profile,
+            screenshotsDir: this.options.screenshotsDir,
+            pauseForHuman: this.options.pauseForHuman,
+            pauseTimeoutMs: this.options.pauseTimeoutMs,
+          });
+
+          stepResults.push(res);
+          if (res.screenshotPath) {
+            evidencePaths.push(res.screenshotPath);
           }
         }
-      }
 
-      // Commit-level wait + bounded readyState poll — challenge-gated entry
-      // points replace their document, and a stalled page must fail bounded.
-      await gotoCommitBounded(page, targetUrl);
-
-      // 4. Execute flow steps sequentially
-      for (let i = 0; i < steps.length; i++) {
-        const step = steps[i]!;
-        const res = await executeStep(page, step, i, {
-          brokerId: spec.id,
-          profile,
-          screenshotsDir: this.options.screenshotsDir,
-          pauseForHuman: this.options.pauseForHuman,
-        });
-
-        stepResults.push(res);
-        if (res.screenshotPath) {
-          evidencePaths.push(res.screenshotPath);
+        // Classify search results via the declarative found_if rule.
+        let listingState: 'found' | 'not_found' | undefined;
+        if (flowKind === 'search') {
+          const foundIf = requireFoundIf(spec);
+          const matches = await page.locator(foundIf.selector).count();
+          listingState = matches > 0 ? 'found' : 'not_found';
         }
-      }
 
-      // 5. Classify search results via the declarative found_if rule.
-      let listingState: 'found' | 'not_found' | undefined;
-      if (flowKind === 'search') {
-        const foundIf = requireFoundIf(spec);
-        const matches = await page.locator(foundIf.selector).count();
-        listingState = matches > 0 ? 'found' : 'not_found';
-      }
+        return {
+          brokerId: spec.id,
+          flowKind,
+          completed: true,
+          aborted: false,
+          listingState,
+          steps: stepResults,
+          evidencePaths,
+        };
+      } catch (err: unknown) {
+        if (err instanceof AbortedByHumanError) {
+          return {
+            brokerId: spec.id,
+            flowKind,
+            completed: false,
+            aborted: true,
+            steps: stepResults,
+            error: err.message,
+            evidencePaths,
+          };
+        }
 
-      return {
-        brokerId: spec.id,
-        flowKind,
-        completed: true,
-        aborted: false,
-        listingState,
-        steps: stepResults,
-        evidencePaths,
-      };
-    } catch (err: unknown) {
-      if (err instanceof AbortedByHumanError) {
+        // Redact PII from error message
+        const rawMsg = err instanceof Error ? err.message : String(err);
+        const sanitizedMsg = rawMsg
+          .replace(new RegExp(profile.name_first, 'gi'), '[REDACTED_NAME]')
+          .replace(new RegExp(profile.name_last, 'gi'), '[REDACTED_NAME]')
+          .replace(new RegExp(profile.email, 'gi'), '[REDACTED_EMAIL]')
+          .replace(new RegExp(profile.city, 'gi'), '[REDACTED_LOCATION]');
+
         return {
           brokerId: spec.id,
           flowKind,
           completed: false,
-          aborted: true,
+          aborted: false,
           steps: stepResults,
-          error: err.message,
+          error: sanitizedMsg,
           evidencePaths,
         };
       }
+    };
 
-      // Redact PII from error message
-      const rawMsg = err instanceof Error ? err.message : String(err);
-      const sanitizedMsg = rawMsg
-        .replace(new RegExp(profile.name_first, 'gi'), '[REDACTED_NAME]')
-        .replace(new RegExp(profile.name_last, 'gi'), '[REDACTED_NAME]')
-        .replace(new RegExp(profile.email, 'gi'), '[REDACTED_EMAIL]')
-        .replace(new RegExp(profile.city, 'gi'), '[REDACTED_LOCATION]');
+    // P1-2 total deadline: every step and every pause is individually bounded,
+    // but nothing may hang the flow forever. Losing this race still reaches the
+    // finally below, so the browser is closed before the error propagates.
+    const totalMs = this.options.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS;
+    let deadlineTimer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      deadlineTimer = setTimeout(
+        () => reject(new Error(`scan timed out after ${totalMs}ms (total deadline)`)),
+        totalMs,
+      );
+    });
 
-      return {
-        brokerId: spec.id,
-        flowKind,
-        completed: false,
-        aborted: false,
-        steps: stepResults,
-        error: sanitizedMsg,
-        evidencePaths,
-      };
+    try {
+      return await Promise.race([body(), deadline]);
     } finally {
+      clearTimeout(deadlineTimer);
       await context.close();
       await browser.close();
     }

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
@@ -40,7 +41,11 @@ function makeFakePage(): { page: Page; fillCalls: string[] } {
     selectOption: async () => undefined,
   };
   const page = {
-    screenshot: async () => undefined,
+    // Playwright writes the file when given a path; the permission fix in
+    // captureScreenshot depends on that, so the fake must honour it too.
+    screenshot: async (opts?: { path?: string }) => {
+      if (opts?.path) fs.writeFileSync(opts.path, 'fake-png');
+    },
     locator: () => locator,
   } as unknown as Page;
   return { page, fillCalls };

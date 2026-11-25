@@ -58,9 +58,19 @@ export const BrokerSpec = z.object({
     'id must be lowercase alphanumeric with hyphens only',
   ),
   name: z.string().min(1),
-  url_base: z.string().url('url_base must be a valid URL'),
+  url_base: z
+    .string()
+    .url('url_base must be a valid URL')
+    // P1-1: z.string().url() alone accepted file://, javascript:, data: and
+    // plain http:// — the runner then navigated there and screenshotted it.
+    // Loopback http:// is granted at navigation time by the runner, never here.
+    .refine((v) => new URL(v).protocol === 'https:', 'url_base must use https://'),
   /** Exact opt-out entry URL from inspection; omitted => legacy /optout guess. */
-  opt_out_url: z.string().url('opt_out_url must be a valid URL').optional(),
+  opt_out_url: z
+    .string()
+    .url('opt_out_url must be a valid URL')
+    .refine((v) => new URL(v).protocol === 'https:', 'opt_out_url must use https://')
+    .optional(),
   opt_out_type: z.enum(['email', 'web_form', 'captcha_gated']),
   /** Statute the opt-out is framed under; UI may override per notice. */
   jurisdiction: Jurisdiction.optional(),

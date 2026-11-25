@@ -11,6 +11,11 @@ import { startFixtureServer, type FixtureServer } from './harness.js';
 import { MockPauseHandler } from './mock-pause.js';
 import { captureConsole, assertNoPii } from './pii-harness.js';
 
+// Fixture mode: these evals navigate to loopback http:// fixture URLs that
+// never pass through BrokerSpec (https-only). The runner's navigation gate
+// (P1-1) grants loopback http only while mock brokers are enabled.
+process.env.GHOSTLEDGER_MOCK_BROKERS ??= '1';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BROKERS_DIR = path.resolve(__dirname, '../../../brokers');
 

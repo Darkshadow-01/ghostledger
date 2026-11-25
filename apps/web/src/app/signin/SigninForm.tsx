@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { signInAccount, recoverAccount } from '@/actions/account';
+import { AccountCorruptedReset } from '@/components/AccountCorruptedReset';
 
 /**
  * Sign-in + offline recovery (design page 08). Both modes are local-only:
@@ -20,6 +21,9 @@ export function SigninForm() {
   const [newPassword, setNewPassword] = useState('');
   const [newRevealed, setNewRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set only when the account file itself is damaged — then retries are
+  // pointless and the delete/reset path is offered instead (P1-5).
+  const [corrupted, setCorrupted] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const signinGated = loading || !email || password.length < 8;
@@ -28,6 +32,7 @@ export function SigninForm() {
   const switchMode = (next: 'signin' | 'recover') => {
     setMode(next);
     setError(null);
+    setCorrupted(false);
     setPassword('');
     setRecoveryKey('');
     setNewPassword('');
@@ -44,6 +49,7 @@ export function SigninForm() {
         router.push('/');
         router.refresh();
       } else {
+        setCorrupted(res.corrupted === true);
         setError(res.error ?? 'Email or password is incorrect — no account details revealed.');
       }
     } catch (err: unknown) {
@@ -64,6 +70,7 @@ export function SigninForm() {
         router.push('/');
         router.refresh();
       } else {
+        setCorrupted(res.corrupted === true);
         setError(res.error ?? 'Recovery failed — no account details revealed.');
       }
     } catch (err: unknown) {
@@ -147,6 +154,8 @@ export function SigninForm() {
             {loading ? 'Continuing…' : 'Continue'}
           </button>
         </form>
+
+        {corrupted && <AccountCorruptedReset />}
 
         <p style={{ fontSize: '14px', marginTop: '16px' }}>
           <button
@@ -234,6 +243,8 @@ export function SigninForm() {
           {loading ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
+
+      {corrupted && <AccountCorruptedReset />}
 
       <p style={{ fontSize: '14px', marginTop: '16px', color: 'var(--text-secondary)' }}>
         Forgot password?{' '}

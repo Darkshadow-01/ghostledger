@@ -71,7 +71,7 @@ export class Vault {
 
   constructor(config: VaultConfig) {
     if (!fs.existsSync(config.vaultDir)) {
-      fs.mkdirSync(config.vaultDir, { recursive: true });
+      fs.mkdirSync(config.vaultDir, { recursive: true, mode: 0o700 });
     }
     this.dbPath = path.join(config.vaultDir, 'vault.db');
     this.metaPath = path.join(config.vaultDir, 'vault.meta.json');
@@ -153,7 +153,10 @@ export class Vault {
         createdAt: Date.now(),
         version: SCHEMA_VERSION,
       };
-      fs.writeFileSync(this.metaPath, JSON.stringify(meta, null, 2), 'utf-8');
+      fs.writeFileSync(this.metaPath, JSON.stringify(meta, null, 2), {
+        encoding: 'utf-8',
+        mode: 0o600,
+      });
       return meta;
     }
     return JSON.parse(fs.readFileSync(this.metaPath, 'utf-8')) as VaultMeta;

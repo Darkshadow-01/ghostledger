@@ -2,6 +2,7 @@ import type { Address, Phone, Profile } from '@ghostledger/core';
 import { getVaultStatus, getProfileData } from '@/actions/vault';
 import { getAccountStatus } from '@/actions/account';
 import { AccountSection } from '@/components/AccountSection';
+import { AccountCorruptedReset } from '@/components/AccountCorruptedReset';
 import { ProfileForm } from '@/components/ProfileForm';
 
 // Reads live vault/account state — must render per request, never prerender.
@@ -37,6 +38,9 @@ export default async function ProfilePage() {
       </div>
 
       {account.exists && account.email && <AccountSection email={account.email} />}
+      {/* Damaged account file has no email to render an AccountSection from,
+          but the typed-DELETE reset must still be reachable (P1-5). */}
+      {account.corrupted && <AccountCorruptedReset />}
 
       <h2 style={{ fontSize: '19px', fontWeight: '700', marginBottom: '16px' }}>Local data</h2>
       <ProfileForm

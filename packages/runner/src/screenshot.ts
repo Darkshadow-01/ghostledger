@@ -19,7 +19,7 @@ export async function captureScreenshot(
   options: ScreenshotOptions,
 ): Promise<string> {
   if (!fs.existsSync(options.screenshotsDir)) {
-    fs.mkdirSync(options.screenshotsDir, { recursive: true });
+    fs.mkdirSync(options.screenshotsDir, { recursive: true, mode: 0o700 });
   }
 
   const filename = `${crypto.randomUUID()}-${options.kind}.png`;
@@ -29,6 +29,10 @@ export async function captureScreenshot(
     path: absolutePath,
     fullPage: options.fullPage ?? false,
   });
+
+  // Screenshots are the only plaintext PII on disk — never group/world
+  // readable, whatever umask the server inherited (P1-3).
+  fs.chmodSync(absolutePath, 0o600);
 
   return absolutePath;
 }

@@ -26,6 +26,19 @@ export class AccountAuthError extends Error {
   }
 }
 
+/**
+ * The account file exists but cannot be read or understood. Distinct from
+ * AccountAuthError on purpose: a damaged file means no credential will ever
+ * work, so the user must be told the truth instead of being left to retry
+ * forever (HARDENING-AUDIT.md P1-5).
+ */
+export class AccountCorruptedError extends Error {
+  constructor(message = 'Local account file is damaged.') {
+    super(message);
+    this.name = 'AccountCorruptedError';
+  }
+}
+
 export class AccountConfirmationError extends Error {
   constructor(message = 'Type DELETE exactly to confirm.') {
     super(message);
@@ -193,6 +206,9 @@ export class LocalAccountStore {
       createdAt: Date.now(),
     };
     fs.writeFileSync(this.accountPath, JSON.stringify(account, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    // mode only applies when the file is created — re-chmod so a pre-existing
+    // 0644 account file is repaired on every write (P1-3 / P3-19).
+    fs.chmodSync(this.accountPath, 0o600);
     return { recoveryKey };
   }
 
@@ -264,24 +280,45 @@ export class LocalAccountStore {
     fs.rmSync(this.vaultDir, { recursive: true, force: true });
   }
 
-  /** null when missing or malformed — sign-in then behaves like no-account. */
+  /**
+   * null only when no account file exists at all. A file that is present but
+   * unreadable or malformed throws AccountCorruptedError instead of being
+   * silently downgraded to "no account" — that downgrade is what turned a
+   * truncated file into a permanent dead end (P1-5).
+   */
   private readAccount(): AccountFile | null {
+    let raw: string;
     try {
-      const parsed = JSON.parse(fs.readFileSync(this.accountPath, 'utf-8')) as AccountFile;
-      if (
-        typeof parsed.email !== 'string' ||
-        typeof parsed.password?.saltHex !== 'string' ||
-        typeof parsed.recovery?.saltHex !== 'string'
-      ) {
-        return null;
-      }
-      return parsed;
-    } catch {
-      return null;
+      raw = fs.readFileSync(this.accountPath, 'utf-8');
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw new AccountCorruptedError();
     }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new AccountCorruptedError();
+    }
+
+    const candidate = parsed as AccountFile | null;
+    if (
+      typeof candidate !== 'object' ||
+      candidate === null ||
+      typeof candidate.email !== 'string' ||
+      typeof candidate.password?.saltHex !== 'string' ||
+      typeof candidate.recovery?.saltHex !== 'string'
+    ) {
+      throw new AccountCorruptedError();
+    }
+    return candidate;
   }
 
   private writeAccount(account: AccountFile): void {
     fs.writeFileSync(this.accountPath, JSON.stringify(account, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    // mode only applies when the file is created — re-chmod so a pre-existing
+    // 0644 account file is repaired on every write (P1-3 / P3-19).
+    fs.chmodSync(this.accountPath, 0o600);
   }
 }

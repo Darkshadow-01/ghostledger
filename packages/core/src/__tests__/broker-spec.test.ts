@@ -82,3 +82,49 @@ describe('BrokerSpec Validation', () => {
     expect(() => assertSafetyInvariants(parsed)).toThrow(/violates the safety invariant/);
   });
 });
+
+/**
+ * HARDENING-AUDIT.md P1-1: z.string().url() alone accepted file://, javascript:,
+ * data: and plain http:// — the runner then page.goto()'d the spec URL and
+ * screenshotted it into evidence. Specs must be https:// only; loopback http://
+ * is granted at navigation time by the runner, never in the schema.
+ */
+describe('BrokerSpec https-only URL scheme (P1-1)', () => {
+  const base = {
+    id: 'scheme-broker',
+    name: 'Scheme Broker',
+    url_base: 'https://www.scheme-broker.example',
+    opt_out_type: 'web_form',
+    search_flow: [{ action: 'wait', selector: 'h1', description: 'wait for page' }],
+    opt_out_flow: [
+      { action: 'pause_for_human', reason: 'final_submit', instruction: 'Review the form, then submit.' },
+    ],
+  };
+
+  const hostileUrls = [
+    'file:///etc/passwd',
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'http://127.0.0.1:8080/admin',
+    'http://169.254.169.254/latest/meta-data/',
+    'ftp://files.example.com/x',
+    'ws://www.scheme-broker.example/socket',
+  ];
+
+  it('accepts an https url_base', () => {
+    expect(() => BrokerSpec.parse(base)).not.toThrow();
+  });
+
+  it.each(hostileUrls)('rejects url_base %s', (url) => {
+    expect(() => BrokerSpec.parse({ ...base, url_base: url })).toThrow();
+  });
+
+  it.each(hostileUrls)('rejects opt_out_url %s', (url) => {
+    expect(() => BrokerSpec.parse({ ...base, opt_out_url: url })).toThrow();
+  });
+
+  it('still accepts an https opt_out_url', () => {
+    const spec = BrokerSpec.parse({ ...base, opt_out_url: 'https://www.scheme-broker.example/optout' });
+    expect(spec.opt_out_url).toBe('https://www.scheme-broker.example/optout');
+  });
+});

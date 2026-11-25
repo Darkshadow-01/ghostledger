@@ -1,19 +1,40 @@
 'use server';
 
+import { AccountCorruptedError } from '@ghostledger/core';
 import { getAccountStore } from '../lib/account-store';
 import { getVault, resetVaultInstance } from '../lib/vault-instance';
 import { saveProfileData } from './vault';
 
 type ProfilePayload = Parameters<typeof saveProfileData>[0];
 type SetupResult = { success: boolean; recoveryKey?: string; error?: string };
-type AuthResult = { success: boolean; error?: string };
-type KeyResult = { success: boolean; recoveryKey?: string; error?: string };
+type AuthResult = { success: boolean; error?: string; /** True only for a damaged account file — no credential will ever work, so the UI must offer the delete/reset path instead of inviting retries (P1-5). */ corrupted?: boolean };
+type KeyResult = { success: boolean; recoveryKey?: string; error?: string; corrupted?: boolean };
+
+/** Maps the typed core error onto the action result without leaking internals. */
+function authFailure(err: unknown, fallback: string): AuthResult {
+  if (err instanceof AccountCorruptedError) {
+    return { success: false, error: err.message, corrupted: true };
+  }
+  return { success: false, error: err instanceof Error ? err.message : fallback };
+}
 
 /** Local account state for the profile page — email is shown masked by default. */
-export async function getAccountStatus(): Promise<{ exists: boolean; email: string | null }> {
+export async function getAccountStatus(): Promise<{
+  exists: boolean;
+  email: string | null;
+  corrupted: boolean;
+}> {
   const store = getAccountStore();
   const exists = store.exists();
-  return { exists, email: exists ? store.getEmail() : null };
+  if (!exists) return { exists: false, email: null, corrupted: false };
+  try {
+    return { exists: true, email: store.getEmail(), corrupted: false };
+  } catch (err: unknown) {
+    // Damaged file: the account still exists, it just has no readable email.
+    // Never let a broken file take the whole profile page down (P1-5).
+    if (err instanceof AccountCorruptedError) return { exists: true, email: null, corrupted: true };
+    throw err;
+  }
 }
 
 /**
@@ -73,7 +94,7 @@ export async function signInAccount(email: string, password: string): Promise<Au
     if (vault.isLocked()) await vault.unlockWithMasterKey(key);
     return { success: true };
   } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : 'Failed to sign in.' };
+    return authFailure(err, 'Failed to sign in.');
   }
 }
 
@@ -96,7 +117,7 @@ export async function unlockWithPassword(password: string): Promise<AuthResult> 
     }
     return { success: true };
   } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : 'Failed to unlock vault.' };
+    return authFailure(err, 'Failed to unlock vault.');
   }
 }
 
@@ -111,6 +132,9 @@ export async function recoverAccount(recoveryKey: string, newPassword: string): 
     if (vault.isLocked()) await vault.unlockWithMasterKey(masterKey);
     return { success: true, recoveryKey: rotated };
   } catch (err: unknown) {
+    if (err instanceof AccountCorruptedError) {
+      return { success: false, error: err.message, corrupted: true };
+    }
     return { success: false, error: err instanceof Error ? err.message : 'Recovery failed.' };
   }
 }

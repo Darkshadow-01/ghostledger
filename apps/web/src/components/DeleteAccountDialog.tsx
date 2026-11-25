@@ -7,6 +7,8 @@ import { useRouter } from 'next/navigation';
 
 interface DeleteAccountDialogProps {
   onCancel: () => void;
+  /** Where to land after a successful delete; defaults to the dashboard. */
+  redirectTo?: string;
 }
 
 /**
@@ -15,7 +17,7 @@ interface DeleteAccountDialogProps {
  * trigger; focus starts on the confirm input — never on the destructive
  * action (§4.7). No <form>: Enter must never trigger the delete.
  */
-export function DeleteAccountDialog({ onCancel }: DeleteAccountDialogProps) {
+export function DeleteAccountDialog({ onCancel, redirectTo = '/' }: DeleteAccountDialogProps) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -32,7 +34,7 @@ export function DeleteAccountDialog({ onCancel }: DeleteAccountDialogProps) {
       setLoading(false);
       return;
     }
-    router.push('/');
+    router.push(redirectTo);
     router.refresh();
   };
 

@@ -13,7 +13,7 @@ import type { PauseForHuman, RunnerProfile } from '../types.js';
  * initialUrl guarantees the red run never touches the network.
  */
 
-const DEAD_URL = 'http://127.0.0.1:9/';
+const DEAD_URL = 'https://127.0.0.1:9/';
 const pauseForHuman: PauseForHuman = async () => ({ action: 'continue' });
 
 const completeProfile: RunnerProfile = {

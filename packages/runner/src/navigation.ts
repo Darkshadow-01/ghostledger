@@ -1,5 +1,31 @@
 import type { Page, Response } from 'playwright';
 
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Navigation scheme gate (HARDENING-AUDIT.md P1-1). BrokerSpec is https-only
+ * at parse time, but runFlow() also takes an initialUrl and rewrite targets
+ * that never pass through the schema. Anything non-https is refused before a
+ * browser is launched: a file:// target would be screenshotted into evidence.
+ * Loopback http:// is the mock/fixture transport, so it is granted only when
+ * a rewrite map is active or GHOSTLEDGER_MOCK_BROKERS is set.
+ */
+export function assertNavigableUrl(raw: string, mockMode: boolean): void {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('navigation blocked: target must use https:// (not an absolute URL).');
+  }
+  if (url.protocol === 'https:') return;
+  const loopback = LOOPBACK_HOSTS.has(url.hostname);
+  if (url.protocol === 'http:' && loopback && mockMode) return;
+  throw new Error(
+    `navigation blocked: target must use https:// (scheme "${url.protocol}").` +
+      (loopback ? ' Loopback http:// requires GHOSTLEDGER_MOCK_BROKERS to be set.' : ''),
+  );
+}
+
 /**
  * Commit-bounded navigation (shared by FlowRunner and the drift canary):
  * waitUntil 'commit' so a challenge page that replaces its document still

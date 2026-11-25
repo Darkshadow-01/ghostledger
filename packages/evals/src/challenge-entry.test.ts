@@ -31,7 +31,7 @@ const profile: RunnerProfile = {
 const spec = BrokerSpec.parse({
   id: 'challenge-entry',
   name: 'Challenge Entry Fixture',
-  url_base: 'http://127.0.0.1:9',
+  url_base: 'https://127.0.0.1:9',
   opt_out_type: 'captcha_gated',
   found_if: { selector: '.listing-card', description: 'fixture listing marker' },
   search_flow: [
@@ -55,6 +55,11 @@ const screenshotsDir = path.join(
   os.tmpdir(),
   `ghostledger-challenge-${crypto.randomBytes(6).toString('hex')}`,
 );
+
+// Fixture mode: this eval navigates to a loopback http:// URL that never
+// passes through BrokerSpec (https-only). The runner's navigation gate (P1-1)
+// grants loopback http only while mock brokers are enabled.
+process.env.GHOSTLEDGER_MOCK_BROKERS ??= '1';
 
 let server: http.Server;
 let baseUrl: string;
