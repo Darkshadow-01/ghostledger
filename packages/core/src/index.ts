@@ -1,6 +1,7 @@
 export * from './schemas/index.js';
 export * from './state-machine.js';
 export * from './vault.js';
+export * from './account.js';
 export * from './preflight.js';
 export * from './zip.js';
 export * from './export.js';

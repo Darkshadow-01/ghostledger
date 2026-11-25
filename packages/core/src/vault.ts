@@ -124,25 +124,43 @@ export class Vault {
       throw new Error('Passphrase must be at least 8 characters long.');
     }
 
-    let meta: VaultMeta;
     const isNew = !this.exists();
+    const meta = this.ensureMeta(isNew);
+    const keyHex = await this.deriveKey(passphrase, Buffer.from(meta.saltHex, 'hex'));
+    this.openDatabase(keyHex, isNew);
+  }
 
+  /**
+   * Unlock or initialize a vault with the account-wrapped master key
+   * (Slice 2): no passphrase derivation — the key came from the account
+   * store's Argon2id unwrap. Creates the vault when it does not exist yet.
+   */
+  public async unlockWithMasterKey(keyHex: string): Promise<void> {
+    if (!/^[0-9a-f]{64}$/.test(keyHex)) {
+      throw new VaultAuthError('Failed to unlock vault: incorrect passphrase or corrupted database.');
+    }
+    const isNew = !this.exists();
+    this.ensureMeta(isNew);
+    this.openDatabase(keyHex, isNew);
+  }
+
+  /** Creates the meta file for a new vault, or reads the existing one. */
+  private ensureMeta(isNew: boolean): VaultMeta {
     if (isNew) {
       const salt = crypto.randomBytes(16);
-      meta = {
+      const meta: VaultMeta = {
         saltHex: salt.toString('hex'),
         createdAt: Date.now(),
         version: SCHEMA_VERSION,
       };
       fs.writeFileSync(this.metaPath, JSON.stringify(meta, null, 2), 'utf-8');
-    } else {
-      const metaRaw = fs.readFileSync(this.metaPath, 'utf-8');
-      meta = JSON.parse(metaRaw) as VaultMeta;
+      return meta;
     }
+    return JSON.parse(fs.readFileSync(this.metaPath, 'utf-8')) as VaultMeta;
+  }
 
-    const saltBuffer = Buffer.from(meta.saltHex, 'hex');
-    const keyHex = await this.deriveKey(passphrase, saltBuffer);
-
+  /** Opens the DB with the given key, verifies it, and migrates the schema. */
+  private openDatabase(keyHex: string, isNew: boolean): void {
     let testDb: DatabaseType | null = null;
     try {
       testDb = new Database(this.dbPath);
