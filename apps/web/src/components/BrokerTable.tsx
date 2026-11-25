@@ -15,6 +15,34 @@ interface BrokerTableProps {
 
 type ScanStatus = SessionStatus | 'idle';
 
+type FilterKey = 'all' | 'due' | 'action' | 'flight' | 'confirmed';
+
+const matchesFilter = (item: BrokerListItem, filter: FilterKey): boolean => {
+  const state = item.record?.state;
+  switch (filter) {
+    case 'due':
+      return item.dueForRecheck;
+    case 'action':
+      return state === 'found' || state === 'reappeared';
+    case 'flight':
+      return state === 'submitted' || state === 'awaiting_email';
+    case 'confirmed':
+      return state === 'confirmed_removed';
+    default:
+      return true;
+  }
+};
+
+/** Urgency order for the design's "sorted by urgency": exposed → due → in flight → done → untouched. */
+const urgencyRank = (item: BrokerListItem): number => {
+  const state = item.record?.state;
+  if (state === 'found' || state === 'reappeared') return 0;
+  if (item.dueForRecheck) return 1;
+  if (state === 'submitted' || state === 'awaiting_email') return 2;
+  if (state === 'confirmed_removed') return 3;
+  return 4;
+};
+
 interface ScanPauseData {
   reason: string;
   instruction: string;
@@ -30,7 +58,7 @@ export function BrokerTable({ brokers: initialBrokers, isLocked }: BrokerTablePr
   const [pauseData, setPauseData] = useState<ScanPauseData | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [ledger, setLedger] = useState<{ ok: boolean; entries: number } | null>(null);
-  const [dueOnly, setDueOnly] = useState(false);
+  const [filter, setFilter] = useState<FilterKey>('all');
 
   /** Re-fetch the ledger badge — scans/confirms append audit rows. Decorative: a failed fetch just leaves the badge as-is. */
   const refreshLedger = () => {
@@ -161,6 +189,10 @@ export function BrokerTable({ brokers: initialBrokers, isLocked }: BrokerTablePr
 
   const isScanningAny = scanningBrokerId !== null;
 
+  const visible = brokers
+    .filter((item) => matchesFilter(item, filter))
+    .sort((a, b) => urgencyRank(a) - urgencyRank(b));
+
   return (
     <div>
       {pauseData && (
@@ -173,14 +205,28 @@ export function BrokerTable({ brokers: initialBrokers, isLocked }: BrokerTablePr
         />
       )}
 
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '18px 24px 14px',
+        }}
+      >
+        <h2 style={{ fontSize: '17px', fontWeight: '600' }}>Tracked Data Brokers</h2>
+        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+          {visible.length} of {brokers.length} shown · sorted by urgency
+        </span>
+      </div>
+
       {statusMessage && (
         <div
           style={{
-            background: '#1e293b',
-            border: '1px solid #334155',
+            background: 'var(--bg-elevated)',
+            border: '1px solid var(--border)',
             padding: '10px 16px',
             borderRadius: '6px',
-            marginBottom: '16px',
+            margin: '0 24px 16px',
             fontSize: '14px',
             color: 'var(--text-primary)',
           }}
@@ -190,23 +236,61 @@ export function BrokerTable({ brokers: initialBrokers, isLocked }: BrokerTablePr
       )}
 
       <div
-        data-testid="due-filter"
-        style={{ marginBottom: '12px', fontSize: '13px', color: 'var(--text-secondary)' }}
+        data-testid="filter-pills"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '8px',
+          padding: '0 24px 14px',
+        }}
       >
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+        <button
+          type="button"
+          className="pill"
+          aria-pressed={filter === 'all'}
+          onClick={() => setFilter('all')}
+        >
+          All
+        </button>
+        <label className="pill" data-active={filter === 'due'} data-testid="due-filter">
           <input
             type="checkbox"
-            checked={dueOnly}
-            onChange={(e) => setDueOnly(e.target.checked)}
+            checked={filter === 'due'}
+            onChange={(e) => setFilter(e.target.checked ? 'due' : 'all')}
           />
-          Due for Recheck only
+          Due for Recheck
         </label>
+        <button
+          type="button"
+          className="pill"
+          aria-pressed={filter === 'action'}
+          onClick={() => setFilter('action')}
+        >
+          Action Needed
+        </button>
+        <button
+          type="button"
+          className="pill"
+          aria-pressed={filter === 'flight'}
+          onClick={() => setFilter('flight')}
+        >
+          In Flight
+        </button>
+        <button
+          type="button"
+          className="pill"
+          aria-pressed={filter === 'confirmed'}
+          onClick={() => setFilter('confirmed')}
+        >
+          Confirmed
+        </button>
       </div>
 
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
           <thead>
-            <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+            <tr style={{ borderBottom: '1px solid var(--border)', color: 'var(--text-secondary)' }}>
               <th style={{ padding: '12px 16px', fontSize: '13px', fontWeight: '600' }}>BROKER</th>
               <th style={{ padding: '12px 16px', fontSize: '13px', fontWeight: '600' }}>TYPE</th>
               <th style={{ padding: '12px 16px', fontSize: '13px', fontWeight: '600' }}>STATUS</th>
@@ -215,7 +299,7 @@ export function BrokerTable({ brokers: initialBrokers, isLocked }: BrokerTablePr
             </tr>
           </thead>
           <tbody>
-            {brokers.filter((item) => !dueOnly || item.dueForRecheck).map((item) => {
+            {visible.map((item) => {
               const state = item.record?.state ?? 'not_scanned';
               const isScanning = scanningBrokerId === item.spec.id;
 
@@ -223,7 +307,7 @@ export function BrokerTable({ brokers: initialBrokers, isLocked }: BrokerTablePr
                 <tr
                   key={item.spec.id}
                   style={{
-                    borderBottom: '1px solid var(--border-color)',
+                    borderBottom: '1px solid var(--border)',
                     transition: 'background 0.1s',
                   }}
                 >
@@ -236,8 +320,8 @@ export function BrokerTable({ brokers: initialBrokers, isLocked }: BrokerTablePr
                     <span
                       style={{
                         fontSize: '11px',
-                        background: '#1e293b',
-                        color: '#94a3b8',
+                        background: 'var(--bg-elevated)',
+                        color: 'var(--text-secondary)',
                         padding: '3px 8px',
                         borderRadius: '4px',
                         textTransform: 'uppercase',
@@ -273,7 +357,21 @@ export function BrokerTable({ brokers: initialBrokers, isLocked }: BrokerTablePr
                           fontSize: '12px',
                         }}
                       >
-                        📸 View Evidence
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                          focusable="false"
+                        >
+                          <path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" />
+                          <circle cx="12" cy="13.5" r="3.2" />
+                        </svg>
+                        View Evidence
                       </Link>
                     ) : (
                       <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>None yet</span>
@@ -294,7 +392,7 @@ export function BrokerTable({ brokers: initialBrokers, isLocked }: BrokerTablePr
                       {state === 'awaiting_email' ? (
                         <button
                           className="btn btn-primary"
-                          style={{ padding: '6px 12px', fontSize: '13px', background: 'var(--accent-green)' }}
+                          style={{ padding: '6px 12px', fontSize: '13px', background: 'var(--ok)' }}
                           onClick={() => handleConfirmEmail(item.spec.id)}
                         >
                           Verify Email
@@ -317,19 +415,31 @@ export function BrokerTable({ brokers: initialBrokers, isLocked }: BrokerTablePr
         </table>
       </div>
 
-      {ledger && (
-        <div
-          data-testid="ledger-badge"
-          style={{
-            marginTop: '12px',
-            fontSize: '12px',
-            color: ledger.ok ? 'var(--accent-green, #4ade80)' : '#f87171',
-            textAlign: 'right',
-          }}
-        >
-          {ledger.ok ? `Ledger verified (${ledger.entries})` : 'Ledger integrity BROKEN'}
-        </div>
-      )}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '16px',
+          borderTop: '1px solid var(--border)',
+          background: 'var(--bg-app)',
+          padding: '12px 24px',
+          fontSize: '12px',
+          color: 'var(--text-muted)',
+        }}
+      >
+        {ledger && (
+          <span
+            data-testid="ledger-badge"
+            style={{ color: ledger.ok ? 'var(--ok)' : 'var(--danger-text)' }}
+          >
+            {ledger.ok
+              ? `Ledger verified (${ledger.entries}) — hash-chained audit trail, verified locally`
+              : 'Ledger integrity BROKEN'}
+          </span>
+        )}
+        <span>Evidence retained on disk · never uploaded</span>
+      </div>
     </div>
   );
 }

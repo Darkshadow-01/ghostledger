@@ -22,9 +22,12 @@ export default async function SetupPage() {
   return (
     <div>
       <div style={{ marginBottom: '24px' }}>
-        <h1 style={{ fontSize: '24px', fontWeight: '700', marginBottom: '4px' }}>Profile & Vault Configuration</h1>
+        <h1 style={{ fontSize: '28px', fontWeight: '700', marginBottom: '4px' }}>Setup &amp; Vault</h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>
-          This data is stored encrypted strictly on your machine. It is used exclusively to populate opt-out requests in the local browser runner.
+          Your profile lives in an encrypted local vault. Nothing is uploaded, ever.
+        </p>
+        <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginTop: '4px' }}>
+          Fields are masked by default — Reveal shows a value only when you ask.
         </p>
       </div>
 

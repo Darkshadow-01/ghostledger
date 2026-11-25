@@ -8,6 +8,13 @@ import Link from 'next/link';
 // snapshot would freeze the build-time (locked) view of the dashboard.
 export const dynamic = 'force-dynamic';
 
+interface KpiDef {
+  label: string;
+  value: number;
+  labelColor: string;
+  valueColor: string;
+}
+
 export default async function DashboardPage() {
   const vaultStatus = await getVaultStatus();
 
@@ -17,16 +24,38 @@ export default async function DashboardPage() {
 
   const brokers = await getBrokersWithStatus();
 
-  const totalBrokers = brokers.length;
-  const exposed = brokers.filter((b) => b.record?.state === 'found' || b.record?.state === 'reappeared').length;
-  const inProgress = brokers.filter((b) => b.record?.state === 'submitted' || b.record?.state === 'awaiting_email').length;
-  const removed = brokers.filter((b) => b.record?.state === 'confirmed_removed').length;
+  const kpis: KpiDef[] = [
+    {
+      label: 'Total Brokers',
+      value: brokers.length,
+      labelColor: 'var(--text-secondary)',
+      valueColor: 'var(--text-primary)',
+    },
+    {
+      label: 'Action Needed',
+      value: brokers.filter((b) => b.record?.state === 'found' || b.record?.state === 'reappeared').length,
+      labelColor: 'var(--danger-text)',
+      valueColor: 'var(--danger-text)',
+    },
+    {
+      label: 'Due for Recheck',
+      value: brokers.filter((b) => b.dueForRecheck).length,
+      labelColor: 'var(--warn)',
+      valueColor: 'var(--warn)',
+    },
+    {
+      label: 'Confirmed Removed',
+      value: brokers.filter((b) => b.record?.state === 'confirmed_removed').length,
+      labelColor: 'var(--ok)',
+      valueColor: 'var(--ok)',
+    },
+  ];
 
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
         <div>
-          <h1 style={{ fontSize: '24px', fontWeight: '700', marginBottom: '4px' }}>Removal Dashboard</h1>
+          <h1 style={{ fontSize: '28px', fontWeight: '700', marginBottom: '4px' }}>Removal Dashboard</h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>
             Encrypted local vault · Zero data exfiltration · Human-in-the-loop verification
           </p>
@@ -36,52 +65,62 @@ export default async function DashboardPage() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '12px' }}>
-          <Link href="/setup" className="btn btn-secondary">
-            ⚙️ Edit Profile
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <Link
+            href="/setup"
+            className="btn"
+            style={{
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border)',
+              borderRadius: '8px',
+              color: 'var(--text-primary)',
+            }}
+          >
+            Edit Profile
           </Link>
-          <a href="/api/export" download className="btn btn-secondary">
+          <a
+            href="/api/export"
+            download
+            className="btn"
+            style={{
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--accent)',
+              borderRadius: '8px',
+              color: 'var(--accent)',
+            }}
+          >
             Export My Data
           </a>
         </div>
       </div>
 
-      {/* Metrics Row */}
+      {/* KPI strip — one card, four cells, 1px dividers (design 02) */}
       <div
+        className="card"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: '16px',
-          marginBottom: '28px',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          padding: 0,
+          overflow: 'hidden',
+          marginBottom: '32px',
         }}
       >
-        <div className="card" style={{ padding: '20px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>TOTAL BROKERS</div>
-          <div style={{ fontSize: '28px', fontWeight: '700' }}>{totalBrokers}</div>
-        </div>
-
-        <div className="card" style={{ padding: '20px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--accent-red)', marginBottom: '6px' }}>EXPOSED LISTINGS</div>
-          <div style={{ fontSize: '28px', fontWeight: '700', color: 'var(--accent-red)' }}>{exposed}</div>
-        </div>
-
-        <div className="card" style={{ padding: '20px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--accent-amber)', marginBottom: '6px' }}>IN PROGRESS</div>
-          <div style={{ fontSize: '28px', fontWeight: '700', color: 'var(--accent-amber)' }}>{inProgress}</div>
-        </div>
-
-        <div className="card" style={{ padding: '20px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--accent-green)', marginBottom: '6px' }}>VERIFIED REMOVED</div>
-          <div style={{ fontSize: '28px', fontWeight: '700', color: 'var(--accent-green)' }}>{removed}</div>
-        </div>
+        {kpis.map((kpi, i) => (
+          <div
+            key={kpi.label}
+            style={{
+              padding: '24px',
+              borderLeft: i === 0 ? 'none' : '1px solid var(--border)',
+            }}
+          >
+            <div style={{ fontSize: '13px', color: kpi.labelColor, marginBottom: '6px' }}>{kpi.label}</div>
+            <div style={{ fontSize: '28px', fontWeight: '700', color: kpi.valueColor }}>{kpi.value}</div>
+          </div>
+        ))}
       </div>
 
-      {/* Broker Removal Table */}
-      <div className="card">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-          <h2 style={{ fontSize: '16px', fontWeight: '600' }}>Tracked Data Brokers</h2>
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Headed Playwright Automation</span>
-        </div>
+      {/* Broker table card — head/toolbar/footer render inside BrokerTable (client state) */}
+      <div className="card" style={{ padding: 0 }}>
         <BrokerTable brokers={brokers} isLocked={false} />
       </div>
     </div>

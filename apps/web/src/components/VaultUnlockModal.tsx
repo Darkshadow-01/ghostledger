@@ -1,14 +1,40 @@
 'use client';
 
 import { useState } from 'react';
-import { unlockVault } from '@/actions/vault';
+import { unlockWithPassword } from '@/actions/account';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { useModalFocus } from '@/lib/useModalFocus';
 
-export function VaultUnlockModal() {
-  const [passphrase, setPassphrase] = useState('');
+/** §4.8 empty state shown when the user escapes the unlock dialog. */
+function LockedScreen({ onUnlock }: { onUnlock: () => void }) {
+  return (
+    <div style={{ maxWidth: '480px', margin: '80px auto', textAlign: 'center' }}>
+      <h1 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '8px' }}>Vault locked</h1>
+      <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginBottom: '20px' }}>
+        Your removals are hidden until you unlock the local vault.
+      </p>
+      <button type="button" className="btn btn-primary" autoFocus onClick={onUnlock}>
+        Unlock Vault
+      </button>
+      <p style={{ fontSize: '13px', marginTop: '16px' }}>
+        <Link href="/setup" style={{ color: 'var(--accent)' }}>
+          First time? Set up your vault
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+function UnlockDialog({ onDismiss }: { onDismiss: () => void }) {
+  const [password, setPassword] = useState('');
+  const [revealed, setRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  // Escape closes the dialog (§4.7); focus starts on the password input,
+  // is trapped, and is restored to the header trigger on close.
+  const containerRef = useModalFocus(onDismiss, '#passphrase');
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -16,11 +42,11 @@ export function VaultUnlockModal() {
     setLoading(true);
 
     try {
-      const res = await unlockVault(passphrase);
+      const res = await unlockWithPassword(password);
       if (res.success) {
         router.refresh();
       } else {
-        setError(res.error ?? 'Invalid passphrase');
+        setError(res.error ?? 'Invalid password');
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unlock failed');
@@ -29,54 +55,85 @@ export function VaultUnlockModal() {
     }
   };
 
+  const gated = loading || password.length < 8;
+
   return (
-    <div
-      style={{
-        background: 'var(--bg-surface)',
-        border: '1px solid var(--border-color)',
-        borderRadius: '8px',
-        padding: '32px',
-        maxWidth: '480px',
-        margin: '60px auto',
-        textAlign: 'center',
-      }}
-    >
-      <div style={{ fontSize: '36px', marginBottom: '16px' }}>🔒</div>
-      <h2 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '8px' }}>Unlock Local Privacy Vault</h2>
-      <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginBottom: '24px' }}>
-        Your personal data is encrypted on your device using SQLCipher and Argon2id. Enter your passphrase to view and manage removals.
-      </p>
-
-      <form onSubmit={handleUnlock}>
-        <div className="form-group" style={{ textAlign: 'left' }}>
-          <label htmlFor="passphrase">Vault Passphrase</label>
-          <input
-            id="passphrase"
-            type="password"
-            className="form-input"
-            value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
-            placeholder="Enter passphrase"
-            required
-            autoFocus
-          />
-        </div>
-
-        {error && (
-          <div style={{ color: 'var(--accent-red)', fontSize: '13px', marginBottom: '16px', textAlign: 'left' }}>
-            {error}
-          </div>
-        )}
-
-        <button
-          type="submit"
-          className="btn btn-primary"
-          style={{ width: '100%', padding: '10px' }}
-          disabled={loading || passphrase.length < 8}
+    <div className="modal-scrim" role="dialog" aria-modal="true" aria-labelledby="unlock-title">
+      <div ref={containerRef} tabIndex={-1} className="modal-card" style={{ maxWidth: '480px' }}>
+        <h2
+          id="unlock-title"
+          style={{ fontSize: '17px', fontWeight: '700', marginBottom: '8px' }}
         >
-          {loading ? 'Deriving Key & Unlocking...' : 'Unlock Vault'}
-        </button>
-      </form>
+          Unlock Local Privacy Vault
+        </h2>
+        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
+          Your credentials never leave this device. Enter your password to unlock your local vault.
+        </p>
+
+        <form onSubmit={handleUnlock}>
+          <div className="form-group">
+            <label htmlFor="passphrase">Password</label>
+            <div className="input-affix">
+              <input
+                id="passphrase"
+                type={revealed ? 'text' : 'password'}
+                className="form-input"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password"
+                required
+              />
+              <button
+                type="button"
+                className="input-affix-btn"
+                aria-pressed={revealed}
+                onClick={() => setRevealed((v) => !v)}
+              >
+                {revealed ? 'Hide' : 'Show'}
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              style={{ color: 'var(--danger-text)', fontSize: '13px', marginBottom: '16px' }}
+            >
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            className="btn btn-primary"
+            style={{ width: '100%' }}
+            disabled={gated}
+            aria-disabled={gated}
+          >
+            {loading ? 'Unlocking…' : 'Unlock Vault'}
+          </button>
+        </form>
+
+        <p style={{ fontSize: '13px', marginTop: '16px' }}>
+          <Link href="/signin" style={{ color: 'var(--accent)' }}>
+            Forgot password? Use your recovery key.
+          </Link>
+        </p>
+        <p style={{ fontSize: '13px', marginTop: '8px' }}>
+          <Link href="/setup" style={{ color: 'var(--text-muted)' }}>
+            First time? Set up your vault
+          </Link>
+        </p>
+      </div>
     </div>
   );
+}
+
+export function VaultUnlockModal() {
+  const [dismissed, setDismissed] = useState(false);
+
+  if (dismissed) {
+    return <LockedScreen onUnlock={() => setDismissed(false)} />;
+  }
+  return <UnlockDialog onDismiss={() => setDismissed(true)} />;
 }

@@ -261,6 +261,8 @@ export interface Ui {
   consoleLines: string[];
   /** Messages of every dialog (confirm/prompt/alert) the app opened. */
   dialogMessages: string[];
+  /** Unique hostnames of every http(s) page request — zero-egress audit. */
+  externalHosts: string[];
   setPromptReply: (reply: string) => void;
   close: () => Promise<void>;
 }
@@ -271,6 +273,7 @@ export async function launchUi(baseUrl: string): Promise<Ui> {
   const page = await context.newPage();
   const consoleLines: string[] = [];
   const dialogMessages: string[] = [];
+  const externalHosts: string[] = [];
   let promptReply = '';
 
   page.on('console', (msg) => consoleLines.push(`${msg.type()}: ${msg.text()}`));
@@ -283,11 +286,22 @@ export async function launchUi(baseUrl: string): Promise<Ui> {
       void dialog.accept();
     }
   });
+  // Zero-egress rule: only localhost origins may ever be requested. Hostnames
+  // only — never full URLs (they can carry profile query params).
+  page.on('request', (req) => {
+    const url = req.url();
+    if (!url.startsWith('http://') && !url.startsWith('https://')) return;
+    const host = new URL(url).hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1' && host !== '::1' && host !== '[::1]') {
+      if (!externalHosts.includes(host)) externalHosts.push(host);
+    }
+  });
 
   return {
     page,
     consoleLines,
     dialogMessages,
+    externalHosts,
     setPromptReply: (reply: string) => {
       promptReply = reply;
     },

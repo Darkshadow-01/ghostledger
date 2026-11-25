@@ -22,6 +22,7 @@ export function OptOutRunner({ brokerId, brokerName, optOutType }: OptOutRunnerP
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [urlRevealed, setUrlRevealed] = useState(false);
 
   // Poll session status while running or paused
   useEffect(() => {
@@ -74,6 +75,8 @@ export function OptOutRunner({ brokerId, brokerName, optOutType }: OptOutRunnerP
       await submitHumanAction(sessionId, action);
       if (action === 'abort') {
         setSessionStatus('aborted');
+        // Abort closes the pause gate (§4.7 Esc = Abort; the run stops).
+        setPauseData(null);
       } else {
         setSessionStatus('running');
         setPauseData(null);
@@ -86,7 +89,7 @@ export function OptOutRunner({ brokerId, brokerName, optOutType }: OptOutRunnerP
   };
 
   return (
-    <div style={{ maxWidth: '640px' }}>
+    <div>
       {pauseData && (
         <PauseModal
           reason={pauseData.reason}
@@ -97,29 +100,44 @@ export function OptOutRunner({ brokerId, brokerName, optOutType }: OptOutRunnerP
         />
       )}
 
-      <div className="card" style={{ marginBottom: '24px' }}>
-        <h3 style={{ fontSize: '18px', fontWeight: '600', marginBottom: '8px' }}>
-          Opt-Out Submission: {brokerName}
-        </h3>
-        <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
-          A headed browser window will open locally on your machine. GhostLedger will automatically navigate and fill the form, but will pause for your confirmation at every verification gate.
-        </p>
-
+      <div className="card">
         <div className="form-group">
-          <label htmlFor="profileUrl">Listing Profile URL (optional if already scanned)</label>
-          <input
-            id="profileUrl"
-            type="url"
-            className="form-input"
-            value={profileUrl}
-            onChange={(e) => setProfileUrl(e.target.value)}
-            placeholder="e.g. https://www.spokeo.com/John-Smith/..."
-            disabled={sessionStatus === 'running' || sessionStatus === 'paused'}
-          />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <label htmlFor="profileUrl">Profile URL</label>
+            <button
+              type="button"
+              className="pill"
+              aria-pressed={urlRevealed}
+              onClick={() => setUrlRevealed((v) => !v)}
+            >
+              Reveal
+            </button>
+          </div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <input
+              id="profileUrl"
+              type={urlRevealed ? 'url' : 'password'}
+              className="form-input"
+              value={profileUrl}
+              onChange={(e) => setProfileUrl(e.target.value)}
+              placeholder="https://www.spokeo.com/profile/••••••••"
+              disabled={sessionStatus === 'running' || sessionStatus === 'paused'}
+            />
+          </div>
         </div>
 
         {error && (
-          <div style={{ padding: '12px', background: '#451010', color: '#fca5a5', borderRadius: '6px', marginBottom: '16px', fontSize: '14px' }}>
+          <div
+            style={{
+              padding: '12px',
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border)',
+              color: 'var(--danger-text)',
+              borderRadius: '6px',
+              marginBottom: '16px',
+              fontSize: '14px',
+            }}
+          >
             {error}
           </div>
         )}
@@ -127,7 +145,7 @@ export function OptOutRunner({ brokerId, brokerName, optOutType }: OptOutRunnerP
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           {sessionStatus === 'idle' || sessionStatus === 'error' || sessionStatus === 'aborted' ? (
             <button className="btn btn-primary" onClick={handleStart}>
-              🚀 Launch Assisted Removal
+              Launch Assisted Removal
             </button>
           ) : sessionStatus === 'running' ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

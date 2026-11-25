@@ -1,7 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { saveProfileData, unlockVault, wipeAllData } from '@/actions/vault';
+import { saveProfileData } from '@/actions/vault';
+import { setupAccount } from '@/actions/account';
+import { WipeModal } from './WipeModal';
+import { RecoveryKeyPanel } from './RecoveryKeyPanel';
 import { useRouter } from 'next/navigation';
 
 interface ProfileFormProps {
@@ -36,7 +39,9 @@ export function ProfileForm({
 }: ProfileFormProps) {
   const router = useRouter();
 
-  const [passphrase, setPassphrase] = useState('');
+  const [password, setPassword] = useState('');
+  const [passwordRevealed, setPasswordRevealed] = useState(false);
+  const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
   const [nameFirst, setNameFirst] = useState(initialProfile?.name_first ?? '');
   const [nameLast, setNameLast] = useState(initialProfile?.name_last ?? '');
   const [nameMiddle, setNameMiddle] = useState(initialProfile?.name_middle ?? '');
@@ -47,9 +52,28 @@ export function ProfileForm({
   const [zip, setZip] = useState(initialAddresses[0]?.zip ?? '');
   const [phone, setPhone] = useState(initialPhones[0]?.number ?? '');
 
+  const [revealed, setRevealed] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [wipeOpen, setWipeOpen] = useState(false);
+
+  const buildProfile = () => ({
+    name_first: nameFirst,
+    name_last: nameLast,
+    name_middle: nameMiddle || undefined,
+    email,
+    dob_year: dobYear ? parseInt(dobYear, 10) : undefined,
+    addresses: [
+      {
+        city,
+        state,
+        zip: zip || undefined,
+        is_current: true,
+      },
+    ],
+    phones: phone ? [{ number: phone }] : [],
+  });
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,32 +83,21 @@ export function ProfileForm({
 
     try {
       if (isLocked) {
-        if (passphrase.length < 8) {
-          throw new Error('Passphrase must be at least 8 characters long to initialize vault.');
+        if (password.length < 12) {
+          throw new Error('Password must be at least 12 characters.');
         }
-        const unlockRes = await unlockVault(passphrase);
-        if (!unlockRes.success) {
-          throw new Error(unlockRes.error ?? 'Unlock failed');
-        }
+        // One round trip: create/sign in the account, unlock the vault with
+        // the account-wrapped master key, then save the profile. The
+        // recovery key is surfaced even if the profile save fails below.
+        const acc = await setupAccount({ email, password, profile: buildProfile() });
+        if (acc.recoveryKey) setRecoveryKey(acc.recoveryKey);
+        if (!acc.success) throw new Error(acc.error ?? 'Setup failed');
+        setStatus('Profile saved securely in local encrypted vault.');
+        router.refresh();
+        return;
       }
 
-      const res = await saveProfileData({
-        name_first: nameFirst,
-        name_last: nameLast,
-        name_middle: nameMiddle || undefined,
-        email,
-        dob_year: dobYear ? parseInt(dobYear, 10) : undefined,
-        addresses: [
-          {
-            city,
-            state,
-            zip: zip || undefined,
-            is_current: true,
-          },
-        ],
-        phones: phone ? [{ number: phone }] : [],
-      });
-
+      const res = await saveProfileData(buildProfile());
       if (res.success) {
         setStatus('Profile saved securely in local encrypted vault.');
         router.refresh();
@@ -100,168 +113,214 @@ export function ProfileForm({
     }
   };
 
-  const handleWipe = async () => {
-    if (!confirm('CRITICAL WARNING: This will permanently delete your encrypted vault and all local evidence screenshots. Are you absolutely sure?')) {
-      return;
-    }
-    const wipePass = prompt('Enter your vault passphrase to confirm the wipe:');
-    if (!wipePass) {
-      return;
-    }
-    const res = await wipeAllData(wipePass);
-    if (!res.success) {
-      alert(res.error ?? 'Wipe failed. Nothing was deleted.');
-      return;
-    }
-    alert('Vault and local data wiped successfully.');
-    router.push('/');
-    router.refresh();
-  };
+  // PII stays masked until Reveal is pressed (aria-pressed on the toggle).
+  const piiType = revealed ? 'text' : 'password';
+
+  const statusEl = status ? (
+    <div
+      style={{
+        padding: '12px',
+        borderRadius: '6px',
+        marginBottom: '16px',
+        fontSize: '14px',
+        background: 'var(--bg-elevated)',
+        border: '1px solid var(--border)',
+        color: isError ? 'var(--danger-text)' : 'var(--ok)',
+      }}
+    >
+      {status}
+    </div>
+  ) : null;
+
+  if (recoveryKey !== null && !isError) {
+    // Recovery step: the form is gone; the key + success copy remain.
+    return (
+      <div style={{ maxWidth: '640px' }}>
+        {statusEl}
+        <RecoveryKeyPanel
+          recoveryKey={recoveryKey}
+          onContinue={() => {
+            router.push('/');
+            router.refresh();
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div style={{ maxWidth: '640px' }}>
       <form onSubmit={handleSave}>
         {isLocked && (
-          <div className="card" style={{ marginBottom: '24px', borderColor: 'var(--accent-amber)' }}>
-            <h3 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '8px', color: 'var(--accent-amber)' }}>
-              Vault Passphrase Setup / Unlock
+          <div className="card" style={{ marginBottom: '24px', borderColor: 'var(--warn)' }}>
+            <h3 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '8px', color: 'var(--warn)' }}>
+              Create your GhostLedger account
             </h3>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-              Your passphrase derives the 256-bit encryption key via Argon2id. We never store this key.
+              Email and password only. Your credentials never leave this device. Your account
+              email is the Email field below.
             </p>
             <div className="form-group">
-              <label htmlFor="passphrase">Passphrase (min 8 characters)</label>
-              <input
-                id="passphrase"
-                type="password"
-                className="form-input"
-                value={passphrase}
-                onChange={(e) => setPassphrase(e.target.value)}
-                placeholder="Enter passphrase"
-                required={isLocked}
-              />
+              <label htmlFor="passphrase">Password</label>
+              <div className="input-affix">
+                <input
+                  id="passphrase"
+                  type={passwordRevealed ? 'text' : 'password'}
+                  className="form-input"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
+                  minLength={12}
+                  required={isLocked}
+                />
+                <button
+                  type="button"
+                  className="input-affix-btn"
+                  aria-pressed={passwordRevealed}
+                  onClick={() => setPasswordRevealed((v) => !v)}
+                >
+                  {passwordRevealed ? 'Hide' : 'Show'}
+                </button>
+              </div>
+              <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '6px' }}>
+                At least 12 characters — a memorable phrase works best.
+              </p>
             </div>
           </div>
         )}
 
         <div className="card" style={{ marginBottom: '24px' }}>
-          <h3 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px' }}>Personal Identity</h3>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-            <div className="form-group">
-              <label htmlFor="nameFirst">First Name</label>
-              <input
-                id="nameFirst"
-                type="text"
-                className="form-input"
-                value={nameFirst}
-                onChange={(e) => setNameFirst(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="nameLast">Last Name</label>
-              <input
-                id="nameLast"
-                type="text"
-                className="form-input"
-                value={nameLast}
-                onChange={(e) => setNameLast(e.target.value)}
-                required
-              />
-            </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: '16px',
+            }}
+          >
+            <h3 style={{ fontSize: '17px', fontWeight: '600' }}>Personal identity</h3>
+            <button
+              type="button"
+              className="pill"
+              aria-pressed={revealed}
+              onClick={() => setRevealed((v) => !v)}
+            >
+              Reveal
+            </button>
           </div>
 
           <div className="form-group">
-            <label htmlFor="email">Email (used for broker confirmation links)</label>
+            <label htmlFor="nameFirst">First name</label>
+            <input
+              id="nameFirst"
+              type={piiType}
+              className="form-input"
+              value={nameFirst}
+              onChange={(e) => setNameFirst(e.target.value)}
+              placeholder="Required"
+              required
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="nameLast">Last name</label>
+            <input
+              id="nameLast"
+              type={piiType}
+              className="form-input"
+              value={nameLast}
+              onChange={(e) => setNameLast(e.target.value)}
+              placeholder="Required"
+              required
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="nameMiddle">Middle name (optional)</label>
+            <input
+              id="nameMiddle"
+              type={piiType}
+              className="form-input"
+              value={nameMiddle}
+              onChange={(e) => setNameMiddle(e.target.value)}
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="email">Email</label>
             <input
               id="email"
-              type="email"
+              type={revealed ? 'email' : 'password'}
               className="form-input"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
               required
             />
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-            <div className="form-group">
-              <label htmlFor="nameMiddle">Middle Name (optional)</label>
-              <input
-                id="nameMiddle"
-                type="text"
-                className="form-input"
-                value={nameMiddle}
-                onChange={(e) => setNameMiddle(e.target.value)}
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="dobYear">Birth Year</label>
-              <input
-                id="dobYear"
-                type="number"
-                className="form-input"
-                value={dobYear}
-                onChange={(e) => setDobYear(e.target.value)}
-                placeholder="e.g. 1985"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="card" style={{ marginBottom: '24px' }}>
-          <h3 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px' }}>Location & Phone</h3>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '16px' }}>
-            <div className="form-group">
-              <label htmlFor="city">City</label>
-              <input
-                id="city"
-                type="text"
-                className="form-input"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="state">State (2-letter)</label>
-              <input
-                id="state"
-                type="text"
-                className="form-input"
-                maxLength={2}
-                value={state}
-                onChange={(e) => setState(e.target.value.toUpperCase())}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="zip">Zip (optional)</label>
-              <input
-                id="zip"
-                type="text"
-                className="form-input"
-                value={zip}
-                onChange={(e) => setZip(e.target.value)}
-              />
-            </div>
+            <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '6px' }}>
+              Used for broker confirmation links.
+            </p>
           </div>
 
           <div className="form-group">
-            <label htmlFor="phone">Phone (E.164: +1XXXXXXXXXX, optional)</label>
+            <label htmlFor="dobYear">Birth year</label>
+            <input
+              id="dobYear"
+              type={piiType}
+              className="form-input"
+              value={dobYear}
+              onChange={(e) => setDobYear(e.target.value)}
+              placeholder="e.g. 1985"
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="city">City</label>
+            <input
+              id="city"
+              type={piiType}
+              className="form-input"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              placeholder="Required"
+              required
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="state">State (2-letter)</label>
+            <input
+              id="state"
+              type={piiType}
+              className="form-input"
+              maxLength={2}
+              value={state}
+              onChange={(e) => setState(e.target.value.toUpperCase())}
+              placeholder="e.g. IL"
+              required
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="zip">Zip (optional)</label>
+            <input
+              id="zip"
+              type={piiType}
+              className="form-input"
+              value={zip}
+              onChange={(e) => setZip(e.target.value)}
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="phone">Phone (E.164: +1XXXXXXXXXX)</label>
             <input
               id="phone"
-              type="text"
+              type={piiType}
               className="form-input"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="+12175550143"
+              placeholder="Optional"
             />
           </div>
         </div>
@@ -273,26 +332,55 @@ export function ProfileForm({
               borderRadius: '6px',
               marginBottom: '16px',
               fontSize: '14px',
-              background: isError ? '#451010' : '#133c24',
-              color: isError ? '#fca5a5' : '#86efac',
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border)',
+              color: isError ? 'var(--danger-text)' : 'var(--ok)',
             }}
           >
             {status}
           </div>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           <button type="submit" className="btn btn-primary" disabled={loading}>
             {loading ? 'Saving...' : 'Save Encrypted Profile'}
           </button>
+          <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+            Saved to the encrypted vault on this device.
+          </span>
 
           {!isLocked && (
-            <button type="button" className="btn btn-danger" onClick={handleWipe}>
-              ⚠️ Wipe All Local Data
+            <button
+              type="button"
+              className="btn btn-danger"
+              style={{ marginLeft: 'auto' }}
+              onClick={() => setWipeOpen(true)}
+            >
+              Wipe All Local Data
             </button>
           )}
         </div>
       </form>
+
+      {recoveryKey && (
+        <RecoveryKeyPanel
+          recoveryKey={recoveryKey}
+          onContinue={() => {
+            router.push('/');
+            router.refresh();
+          }}
+        />
+      )}
+
+      {wipeOpen && (
+        <WipeModal
+          onCancel={() => setWipeOpen(false)}
+          onWiped={() => {
+            router.push('/');
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -29,8 +29,8 @@ export default async function EvidencePage({
   return (
     <div>
       <div style={{ marginBottom: '20px' }}>
-        <Link href="/" style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-          ← Back to Dashboard
+        <Link href="/" style={{ fontSize: '13px', color: 'var(--accent)' }}>
+          Back to Dashboard
         </Link>
       </div>
 
@@ -80,7 +80,7 @@ export default async function EvidencePage({
                   height: '240px',
                   objectFit: 'cover',
                   borderRadius: '6px',
-                  border: '1px solid var(--border-color)',
+                  border: '1px solid var(--border)',
                   marginBottom: '12px',
                 }}
               />

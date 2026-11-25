@@ -1,0 +1,150 @@
+'use server';
+
+import { getAccountStore } from '../lib/account-store';
+import { getVault, resetVaultInstance } from '../lib/vault-instance';
+import { saveProfileData } from './vault';
+
+type ProfilePayload = Parameters<typeof saveProfileData>[0];
+type SetupResult = { success: boolean; recoveryKey?: string; error?: string };
+type AuthResult = { success: boolean; error?: string };
+type KeyResult = { success: boolean; recoveryKey?: string; error?: string };
+
+/** Local account state for the profile page — email is shown masked by default. */
+export async function getAccountStatus(): Promise<{ exists: boolean; email: string | null }> {
+  const store = getAccountStore();
+  const exists = store.exists();
+  return { exists, email: exists ? store.getEmail() : null };
+}
+
+/**
+ * First-run Setup save: creates the account (or signs in an existing one),
+ * unlocks the vault with the account-wrapped master key (or a legacy
+ * passphrase), then saves the profile. The recovery key is returned even
+ * when the profile save fails — it is shown once and must not be lost.
+ */
+export async function setupAccount(data: {
+  email: string;
+  password: string;
+  profile: ProfilePayload;
+}): Promise<SetupResult> {
+  try {
+    const store = getAccountStore();
+    const vault = getVault();
+    let recoveryKey: string | undefined;
+    if (store.exists()) {
+      const key = await store.signIn(data.email, data.password);
+      if (vault.isLocked()) await vault.unlockWithMasterKey(key);
+    } else if (vault.exists()) {
+      // Legacy passphrase vault, no account yet — migration is out of scope.
+      await vault.unlock(data.password);
+    } else {
+      ({ recoveryKey } = await store.signUp(data.email, data.password));
+      const key = await store.verifyPassword(data.password);
+      await vault.unlockWithMasterKey(key);
+    }
+    const saved = await saveProfileData(data.profile);
+    if (!saved.success) return { success: false, recoveryKey, error: saved.error };
+    return { success: true, recoveryKey };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to set up vault.' };
+  }
+}
+
+/** /signup: creates the account + empty vault, returns the recovery key once. */
+export async function signUpAccount(email: string, password: string): Promise<SetupResult> {
+  try {
+    const store = getAccountStore();
+    const vault = getVault();
+    const { recoveryKey } = await store.signUp(email, password);
+    const key = await store.verifyPassword(password);
+    if (vault.isLocked()) await vault.unlockWithMasterKey(key);
+    return { success: true, recoveryKey };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to create account.' };
+  }
+}
+
+/** /signin: email + password sign-in, unlocks the vault with the master key. */
+export async function signInAccount(email: string, password: string): Promise<AuthResult> {
+  try {
+    const store = getAccountStore();
+    const vault = getVault();
+    const key = await store.signIn(email, password);
+    if (vault.isLocked()) await vault.unlockWithMasterKey(key);
+    return { success: true };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to sign in.' };
+  }
+}
+
+/**
+ * Unlock modal: password only — the single local account is already known.
+ * Branches: account vault → Argon2id verify; legacy vault → passphrase;
+ * nothing yet → point the user at Setup instead of silently creating a vault.
+ */
+export async function unlockWithPassword(password: string): Promise<AuthResult> {
+  try {
+    const store = getAccountStore();
+    const vault = getVault();
+    if (store.exists()) {
+      const key = await store.verifyPassword(password);
+      if (vault.isLocked()) await vault.unlockWithMasterKey(key);
+    } else if (vault.exists()) {
+      await vault.unlock(password);
+    } else {
+      return { success: false, error: 'No local account yet — set up your vault first.' };
+    }
+    return { success: true };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to unlock vault.' };
+  }
+}
+
+/** Offline recovery: no email field — the account email is read locally. */
+export async function recoverAccount(recoveryKey: string, newPassword: string): Promise<KeyResult> {
+  try {
+    const store = getAccountStore();
+    const email = store.getEmail();
+    if (!email) return { success: false, error: 'No local account on this device.' };
+    const { masterKey, recoveryKey: rotated } = await store.recover(email, recoveryKey, newPassword);
+    const vault = getVault();
+    if (vault.isLocked()) await vault.unlockWithMasterKey(masterKey);
+    return { success: true, recoveryKey: rotated };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Recovery failed.' };
+  }
+}
+
+/** Re-wraps the master key under a new password; vault data stays readable. */
+export async function changeAccountPassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<AuthResult> {
+  try {
+    await getAccountStore().changePassword(currentPassword, newPassword);
+    return { success: true };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Password change failed.' };
+  }
+}
+
+/** Invalidates the old recovery key and returns the new one exactly once. */
+export async function rotateRecoveryKey(password: string): Promise<KeyResult> {
+  try {
+    const recoveryKey = await getAccountStore().rotateRecoveryKey(password);
+    return { success: true, recoveryKey };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Rotation failed.' };
+  }
+}
+
+/** Typed-confirmation delete: core gates on the exact string before any fs touch. */
+export async function deleteAccount(confirmation: string): Promise<AuthResult> {
+  try {
+    getAccountStore().deleteAccount(confirmation);
+    resetVaultInstance();
+    return { success: true };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Delete failed.' };
+  }
+}

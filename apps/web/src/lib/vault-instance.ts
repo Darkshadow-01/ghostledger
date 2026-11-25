@@ -2,7 +2,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { Vault } from '@ghostledger/core';
 
-const vaultDir = process.env.GHOSTLEDGER_VAULT_PATH ?? path.join(os.homedir(), '.ghostledger');
+export const vaultDir = process.env.GHOSTLEDGER_VAULT_PATH ?? path.join(os.homedir(), '.ghostledger');
 export const screenshotsDir = path.join(vaultDir, 'screenshots');
 
 /**

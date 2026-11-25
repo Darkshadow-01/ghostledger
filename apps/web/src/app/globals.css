@@ -1,16 +1,18 @@
 :root {
-  --bg-primary: #0a0c10;
+  --bg-app: #0a0c10;
   --bg-surface: #12161f;
-  --bg-surface-elevated: #1a202c;
-  --border-color: #27303f;
+  --bg-elevated: #1a202c;
+  --border: #27303f;
   --text-primary: #f0f4f8;
   --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent-blue: #38bdf8;
-  --accent-blue-hover: #0284c7;
-  --accent-green: #22c55e;
-  --accent-amber: #f59e0b;
-  --accent-red: #ef4444;
+  --text-muted: #7c8aa5;
+  --accent: #38bdf8;
+  --accent-hover: #0284c7;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --danger-text: #f87171;
+  --accent-soft: #7dd3fc;
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
@@ -21,7 +23,7 @@
 }
 
 body {
-  background-color: var(--bg-primary);
+  background-color: var(--bg-app);
   color: var(--text-primary);
   font-family: var(--font-sans);
   line-height: 1.5;
@@ -29,7 +31,7 @@ body {
 }
 
 a {
-  color: var(--accent-blue);
+  color: var(--accent);
   text-decoration: none;
 }
 
@@ -50,7 +52,7 @@ button {
 
 .card {
   background: var(--bg-surface);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 24px;
 }
@@ -69,18 +71,18 @@ button {
 }
 
 .btn-primary {
-  background: var(--accent-blue);
+  background: var(--accent);
   color: #031320;
 }
 
 .btn-primary:hover {
-  background: var(--accent-blue-hover);
+  background: var(--accent-hover);
   color: #fff;
 }
 
 .btn-secondary {
-  background: var(--bg-surface-elevated);
-  border-color: var(--border-color);
+  background: var(--bg-elevated);
+  border-color: var(--border);
   color: var(--text-primary);
 }
 
@@ -89,14 +91,20 @@ button {
 }
 
 .btn-danger {
-  background: #451010;
-  border-color: #7f1d1d;
-  color: #fca5a5;
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #0a0c10;
 }
 
 .btn-danger:hover {
   background: #7f1d1d;
   color: #fff;
+}
+
+/* §4.7: disabled = 40% opacity + not-allowed (aria-disabled is set in markup). */
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .badge {
@@ -116,7 +124,7 @@ button {
 
 .badge-red {
   background: #4c1d1d;
-  color: #f87171;
+  color: var(--danger-text);
 }
 
 .badge-amber {
@@ -142,15 +150,19 @@ button {
   display: block;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   margin-bottom: 6px;
+}
+
+.form-input::placeholder {
+  color: var(--text-muted);
 }
 
 .form-input {
   width: 100%;
   padding: 10px 12px;
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-color);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--text-primary);
   font-size: 14px;
@@ -158,5 +170,119 @@ button {
 
 .form-input:focus {
   outline: none;
-  border-color: var(--accent-blue);
+  border-color: var(--accent);
+}
+
+.hairline {
+  border-top: 1px solid var(--border);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
+  border-radius: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.pill[aria-pressed='true'],
+.pill[data-active='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0a0c10;
+}
+
+.pill:focus-visible,
+.pill:focus-within {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+}
+
+.pill input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  appearance: none;
+  border: 1px solid var(--text-muted);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  cursor: pointer;
+}
+
+.pill input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.pill[data-active='true'] input[type='checkbox']:checked {
+  background: #0a0c10;
+  border-color: #0a0c10;
+}
+
+.broker-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .broker-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.modal-scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 12, 16, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.modal-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 24px;
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+
+/* Reveal/Show toggle sitting inside an input, right-aligned (design 05). */
+.input-affix {
+  position: relative;
+}
+
+.input-affix .form-input {
+  padding-right: 64px;
+}
+
+.input-affix-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-size: 13px;
+  padding: 4px 8px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.input-affix-btn:hover {
+  text-decoration: underline;
 }

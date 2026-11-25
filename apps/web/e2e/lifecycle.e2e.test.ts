@@ -229,29 +229,37 @@ describe('Phase B lifecycle e2e', () => {
   });
 
   it('wipe rejects a wrong passphrase, then destroys everything with the right one', async () => {
-    // Wrong passphrase: error surfaced, nothing deleted.
-    ui!.setPromptReply('WrongE2ePassphrase99');
     await page().goto(`${base()}/setup`);
+
+    // Cancel path: the in-app modal closes, nothing is deleted, no native dialogs.
     await page().getByRole('button', { name: /Wipe All Local Data/ }).click();
-    await expect
-      .poll(() => ui!.dialogMessages.some((m) => /incorrect passphrase/i.test(m)), {
-        timeout: 30_000,
-      })
-      .toBe(true);
+    await expectVisible(page().locator('#wipePassphrase'));
+    await page().getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect.poll(() => page().locator('#wipePassphrase').count()).toBe(0);
+    expect(fs.existsSync(path.join(vaultDir, 'vault.db'))).toBe(true);
+
+    // Wrong passphrase: in-app error surfaced, nothing deleted.
+    await page().getByRole('button', { name: /Wipe All Local Data/ }).click();
+    await page().locator('#wipePassphrase').fill('WrongE2ePassphrase99');
+    await page().getByTestId('wipe-confirm').click();
+    await expectVisible(page().getByText('Incorrect passphrase — nothing was deleted.'), 30_000);
     expect(fs.existsSync(path.join(vaultDir, 'vault.db'))).toBe(true);
     await page().goto(`${base()}/`);
     await expectVisible(page().getByRole('heading', { name: 'Removal Dashboard' }));
 
-    // Correct passphrase: vault gone, app back at first-run Setup.
-    ui!.setPromptReply(PASSPHRASE);
+    // Correct passphrase: vault gone, app back at the locked dashboard.
     await page().goto(`${base()}/setup`);
     await page().getByRole('button', { name: /Wipe All Local Data/ }).click();
-    await expect
-      .poll(() => ui!.dialogMessages.some((m) => /wiped successfully/i.test(m)), {
-        timeout: 30_000,
-      })
-      .toBe(true);
+    await page().locator('#wipePassphrase').fill(PASSPHRASE);
+    await page().getByTestId('wipe-confirm').click();
     await expectVisible(page().getByText('Unlock Local Privacy Vault'), 30_000);
     expect(fs.readdirSync(vaultDir)).toEqual([]);
+    // The migrated wipe never opens a native dialog (hooks retained in harness).
+    expect(ui!.dialogMessages).toEqual([]);
+  });
+
+  it('requests only localhost origins for the whole lifecycle (zero egress)', () => {
+    // Every request the page made — app, mock broker, assets — must be local.
+    expect(ui!.externalHosts).toEqual([]);
   });
 });
