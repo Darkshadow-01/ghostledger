@@ -128,6 +128,8 @@ export function OptOutRunner({ brokerId, brokerName, optOutType }: OptOutRunnerP
 
         {error && (
           <div
+            role="status"
+            aria-live="polite"
             style={{
               padding: '12px',
               background: 'var(--bg-elevated)',

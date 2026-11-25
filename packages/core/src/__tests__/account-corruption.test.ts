@@ -92,7 +92,9 @@ describe('Corrupted account.json recovery (P1-5)', () => {
     fs.writeFileSync(accountPath(), '{"version":1');
     expect(store.exists()).toBe(true);
 
-    store.deleteAccount('DELETE');
+    // Damaged file: no password can ever verify against it, so the reset must
+    // not be blocked by the P2-14 password gate either.
+    await store.deleteAccount('DELETE', password);
 
     expect(fs.existsSync(accountPath())).toBe(false);
     expect(store.exists()).toBe(false);

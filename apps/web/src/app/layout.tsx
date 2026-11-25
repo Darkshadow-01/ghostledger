@@ -119,8 +119,15 @@ export default async function RootLayout({
   return (
     <html lang="en">
       <body>
+        {/* WCAG 2.2 AA 2.4.1: first tabbable element, off-screen until focused. */}
+        <a className="skip-link" href="#main">
+          Skip to main content
+        </a>
         <AppHeader isLocked={vaultStatus.isLocked} />
-        <main className="container">{children}</main>
+        {/* tabIndex -1 so the skip link can move focus here (not tabbable). */}
+        <main id="main" tabIndex={-1} className="container">
+          {children}
+        </main>
       </body>
     </html>
   );

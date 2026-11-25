@@ -16,6 +16,7 @@ import {
   createSession,
   getSession,
   pauseForSession,
+  pruneSessions,
   type RunnerSession,
 } from '../lib/sessions';
 
@@ -137,6 +138,9 @@ export async function getSessionStatus(sessionId: string): Promise<{
   } | null;
   error?: string;
 }> {
+  // Reap expired sessions before reading (P2-15): the map would otherwise
+  // grow for the lifetime of the server process.
+  pruneSessions();
   const session = getSession(sessionId);
   if (!session) {
     return { status: 'error', error: 'Session not found' };

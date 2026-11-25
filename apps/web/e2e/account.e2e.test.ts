@@ -54,7 +54,10 @@ describe('Account lifecycle e2e', () => {
 
   const page = () => ui!.page;
   const base = () => server!.baseUrl;
-  const alert = () => page().getByRole('alert');
+  // Next.js keeps a permanent role="alert" route announcer in the DOM. A bare
+  // getByRole('alert') matches it first and reads '' instead of the real
+  // message — scope every error assertion away from it.
+  const alert = () => page().locator('[role="alert"]:not(#__next-route-announcer__)');
 
   it('signs up from /signup and shows the recovery key exactly once', async () => {
     await page().goto(`${base()}/signup`);
@@ -86,7 +89,8 @@ describe('Account lifecycle e2e', () => {
     const dialog = page().getByRole('dialog');
     await dialog.locator('#passphrase').fill(WRONG_PASSWORD);
     await dialog.getByRole('button', { name: 'Unlock Vault' }).click();
-    await expectVisible(page().getByRole('alert'));
+    await expectVisible(alert());
+    expect(await alert().textContent()).toContain('Invalid email or password');
 
     await dialog.locator('#passphrase').fill(SIGNUP_PASSWORD);
     await dialog.getByRole('button', { name: 'Unlock Vault' }).click();
@@ -166,7 +170,7 @@ describe('Account lifecycle e2e', () => {
     await expectVisible(page().getByRole('heading', { name: 'Removal Dashboard' }));
   });
 
-  it('deletes the local account only after typing DELETE; Escape closes the dialog', async () => {
+  it('deletes the local account only after typing DELETE and the current password', async () => {
     await page().goto(`${base()}/profile`);
     await page().getByRole('button', { name: 'Delete local account' }).click();
     await expectVisible(page().locator('#deleteConfirm'));
@@ -177,8 +181,27 @@ describe('Account lifecycle e2e', () => {
 
     await page().getByRole('button', { name: 'Delete local account' }).click();
     await page().fill('#deleteConfirm', 'DELETE');
-    await page().getByRole('button', { name: 'Delete forever' }).click();
+    const deleteBtn = page().getByRole('button', { name: 'Delete forever' });
 
+    // Typed DELETE alone must not be enough — the current password gates the
+    // destructive action too (HARDENING-AUDIT.md P2-14).
+    await expect.poll(() => deleteBtn.isDisabled()).toBe(true);
+
+    // A wrong password deletes nothing and says why.
+    await page().fill('#deletePassword', WRONG_PASSWORD);
+    await expect.poll(() => deleteBtn.isDisabled()).toBe(false);
+    await deleteBtn.click();
+    // Scope to the dialog: Next.js injects a permanent `role="alert"`
+    // route announcer that a bare getByRole('alert').first() would match.
+    const dialogAlert = page().locator('.modal-scrim [role="alert"]');
+    await expectVisible(dialogAlert);
+    expect(await dialogAlert.textContent()).toContain('Invalid email or password');
+    expect(fs.existsSync(path.join(vaultDir, 'account.json'))).toBe(true);
+    expect(fs.existsSync(path.join(vaultDir, 'account.json'))).toBe(true);
+
+    // The real current password completes the delete.
+    await page().fill('#deletePassword', RECOVERED_PASSWORD);
+    await deleteBtn.click();
     await expectVisible(page().getByRole('heading', { name: 'Unlock Local Privacy Vault' }));
     expect(fs.existsSync(path.join(vaultDir, 'account.json'))).toBe(false);
     expect(fs.existsSync(path.join(vaultDir, 'vault.db'))).toBe(false);

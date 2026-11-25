@@ -60,7 +60,9 @@ describe('Corrupted account.json recovery e2e (P1-5)', () => {
     await ui!.page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
     // Two alerts: the form error and the reset panel — read them together.
-    const alerts = ui!.page.getByRole('alert');
+    // (Scoped past Next's permanent role="alert" route announcer, which would
+    // otherwise be .first() and read as an empty message.)
+    const alerts = ui!.page.locator('[role="alert"]:not(#__next-route-announcer__)');
     await expectVisible(alerts.first());
     const shown = (await alerts.allTextContents()).join('\n');
     expect(shown).toContain('Local account file is damaged');

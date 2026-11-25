@@ -40,7 +40,11 @@ export function AccountCorruptedReset() {
         Delete local account…
       </button>
       {confirming && (
-        <DeleteAccountDialog onCancel={() => setConfirming(false)} redirectTo="/setup" />
+        <DeleteAccountDialog
+          onCancel={() => setConfirming(false)}
+          redirectTo="/setup"
+          passwordRequired={false}
+        />
       )}
     </div>
   );

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'yaml';
-import { BrokerSpec } from '@ghostledger/core';
+import { BrokerSpec, BROKER_ID_PATTERN } from '@ghostledger/core';
 
 export function getBrokersDirectory(): string {
   // Works from monorepo apps/web
@@ -29,6 +29,10 @@ export function loadAllBrokerSpecs(): BrokerSpec[] {
 }
 
 export function loadBrokerSpec(id: string): BrokerSpec | null {
+  // Request input never reaches path.join: `whitepages/../whitepages` and
+  // `../../..` both resolve to a real spec.yaml otherwise (HARDENING-AUDIT.md
+  // P2-7). Same grammar the schema enforces on spec.id.
+  if (!BROKER_ID_PATTERN.test(id)) return null;
   const brokersDir = getBrokersDirectory();
   const specPath = path.join(brokersDir, id, 'spec.yaml');
   if (!fs.existsSync(specPath)) return null;

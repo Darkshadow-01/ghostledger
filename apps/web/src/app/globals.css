@@ -173,6 +173,32 @@ button {
   border-color: var(--accent);
 }
 
+/* Keyboard focus needs a real affordance — a 1px border change is the only
+ * cue otherwise (HARDENING-AUDIT.md P2-11). Mouse focus keeps the border cue. */
+.form-input:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+}
+
+/* Skip link (WCAG 2.2 AA 2.4.1): parked above the viewport until focused. */
+.skip-link {
+  position: absolute;
+  top: -60px;
+  left: 8px;
+  z-index: 100;
+  padding: 10px 16px;
+  background: var(--accent);
+  color: #0a0c10;
+  border-radius: 0 0 6px 6px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 0;
+}
+
 .hairline {
   border-top: 1px solid var(--border);
 }

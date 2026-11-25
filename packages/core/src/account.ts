@@ -273,9 +273,24 @@ export class LocalAccountStore {
   }
 
   /** Deletes account + vault only on the exact typed confirmation 'DELETE'. */
-  deleteAccount(confirmation: string): void {
+  /**
+   * Destroys the account and the vault. Two proofs, in order: the exact
+   * typed confirmation (cheap, no Argon2id) and then the current password —
+   * the same bar `Vault.wipe` enforces, so nothing is deleted on a guess
+   * (HARDENING-AUDIT.md P2-14).
+   *
+   * A damaged account file can never verify a password (P1-5): that error is
+   * deliberately not rethrown, because typed DELETE is the only escape from
+   * the dead end it creates.
+   */
+  async deleteAccount(confirmation: string, currentPassword: string): Promise<void> {
     if (confirmation !== DELETE_CONFIRMATION) {
       throw new AccountConfirmationError();
+    }
+    try {
+      await this.verifyPassword(currentPassword);
+    } catch (err: unknown) {
+      if (!(err instanceof AccountCorruptedError)) throw err;
     }
     fs.rmSync(this.vaultDir, { recursive: true, force: true });
   }

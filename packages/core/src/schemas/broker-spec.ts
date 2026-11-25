@@ -52,9 +52,16 @@ export type FoundIf = z.infer<typeof FoundIf>;
 export const Jurisdiction = z.enum(['ccpa', 'gdpr', 'pdpa']);
 export type Jurisdiction = z.infer<typeof Jurisdiction>;
 
+/**
+ * Broker id grammar — lowercase alphanumeric with hyphens only. Exported so
+ * callers that build filesystem paths from an id (broker-loader) apply the
+ * exact same rule as the schema instead of trusting user input (P2-7).
+ */
+export const BROKER_ID_PATTERN = /^[a-z0-9-]+$/;
+
 export const BrokerSpec = z.object({
   id: z.string().regex(
-    /^[a-z0-9-]+$/,
+    BROKER_ID_PATTERN,
     'id must be lowercase alphanumeric with hyphens only',
   ),
   name: z.string().min(1),

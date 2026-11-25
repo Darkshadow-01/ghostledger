@@ -162,10 +162,14 @@ export async function rotateRecoveryKey(password: string): Promise<KeyResult> {
   }
 }
 
-/** Typed-confirmation delete: core gates on the exact string before any fs touch. */
-export async function deleteAccount(confirmation: string): Promise<AuthResult> {
+/** Typed-confirmation + current-password delete: core verifies the password
+ *  before touching any file (P2-14), same bar as wipeAllData. */
+export async function deleteAccount(
+  confirmation: string,
+  currentPassword: string,
+): Promise<AuthResult> {
   try {
-    getAccountStore().deleteAccount(confirmation);
+    await getAccountStore().deleteAccount(confirmation, currentPassword);
     resetVaultInstance();
     return { success: true };
   } catch (err: unknown) {

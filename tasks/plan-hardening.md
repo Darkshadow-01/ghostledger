@@ -55,7 +55,14 @@
 | **T12** | P2-13 | One shared `renderPdf` browser (module-level singleton with refcount) **or** a 1-slot queue in `packages/runner/src/pdf.ts`; perf test: 4 concurrent dossiers ⇒ ≤1 Chromium. Re-measure latency vs 402 ms baseline. |
 | **T13** | P2-14 | **Decision needed:** require password (or at least the unlock session) for `deleteAccount`, or document "typed DELETE while unlocked" as the designed bar in `SPEC-teardown.md`. Pick one, then test the chosen rule. |
 | **T14** | P2-15 | Session TTL (e.g. 30 min terminal, 5 min paused-without-UI) + prune in `getSessionStatus`; covered by T8's test. |
-| **T15** | P2-12 | **Measure first:** `EXPLAIN QUERY PLAN` for `vault.ts:686`, `:775`, and the `recheck_due` filter; add `journal_mode=WAL` + `busy_timeout=5000` + indexes **only** if a plan shows a scan you care about or a `SQLITE_BUSY` appears. Otherwise log "measured, no change" and stop. |
+| **T15** | P2-12 | **Measure first:** `EXPLAIN QUERY PLAN` for `vault.ts:686`, `:775`, and the `recheck_due` filter; add `journal_mode=WAL` + `busy_timeout=5000` + indexes **only** if a plan shows a scan you care about or a `SQLITE_BUSY` appears. Otherwise log "measured, no change" and stop. → **Result: measured, no change** (evidence below). |
+
+**T15 evidence** (`/tmp/opencode/gl-audit/explain.mjs`, `busy-fair.mjs`, schema extracted verbatim from `vault.ts`):
+
+- `EXPLAIN QUERY PLAN` — evidence-by-record: `SCAN evidence | USE TEMP B-TREE FOR ORDER BY`, 0.17 ms at 500 rows (bounded: brokers × evidence files); `audit_log` recent-first: `SCAN | TEMP B-TREE`, 1.06 ms @500, 16.7 ms @10k, 230 ms @100k — read only by the ledger badge on mount/unlock/settle, **not** the 600 ms scan poll; `broker_records` full scan 0.025 ms @10 rows; `WHERE broker_id=?` already uses the `UNIQUE` autoindex.
+- `recheck_due` has **no SQL predicate** — it is filtered in JS (`isRecheckDue`) over the 10-row `broker_records` table. Nothing to index.
+- `SQLITE_BUSY`: unfair probe (lock held > `busy_timeout`) fails as designed; fair probe (500 ms transient lock) → second writer waited 181 ms and committed, no error. App is single-connection per process (vault `globalThis` singleton; e2e `singleFork`, one temp vault per file), so cross-process contention does not occur.
+- `busy_timeout` already reports **5000** on a fresh connection (library default); `journal_mode=delete` — WAL would only help a second concurrent reader, which does not exist here.
 
 ---
 

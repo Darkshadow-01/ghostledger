@@ -170,16 +170,30 @@ describe('Local account store (Argon2id-wrapped master key)', () => {
     await store.signUp(email, password);
     seedVaultFiles();
     for (const attempt of ['delete', 'DELETE ', '']) {
-      expect(await catchError(() => store.deleteAccount(attempt))).toBeInstanceOf(AccountConfirmationError);
+      expect(await catchError(() => store.deleteAccount(attempt, password))).toBeInstanceOf(AccountConfirmationError);
     }
     expect(fs.existsSync(accountFile())).toBe(true);
     expect(fs.existsSync(path.join(tempDir, 'vault.db'))).toBe(true);
   });
 
+  it('deleteAccount also requires the current password, not just the typed DELETE', async () => {
+    await store.signUp(email, password);
+    seedVaultFiles();
+
+    await expect(store.deleteAccount('DELETE', wrongPass)).rejects.toBeInstanceOf(AccountAuthError);
+    expect(fs.existsSync(accountFile())).toBe(true);
+    expect(fs.existsSync(path.join(tempDir, 'vault.db'))).toBe(true);
+
+    await store.deleteAccount('DELETE', password);
+    expect(store.exists()).toBe(false);
+    expect(fs.existsSync(accountFile())).toBe(false);
+    expect(fs.existsSync(path.join(tempDir, 'vault.db'))).toBe(false);
+  });
+
   it('deleteAccount removes the account and the vault on exact match', async () => {
     await store.signUp(email, password);
     seedVaultFiles();
-    await store.deleteAccount('DELETE');
+    await store.deleteAccount('DELETE', password);
     expect(store.exists()).toBe(false);
     expect(fs.existsSync(accountFile())).toBe(false);
     expect(fs.existsSync(path.join(tempDir, 'vault.db'))).toBe(false);

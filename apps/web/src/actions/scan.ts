@@ -5,7 +5,7 @@ import { loadAllBrokerSpecs, loadBrokerSpec } from '../lib/broker-loader';
 import { FlowRunner } from '@ghostledger/runner';
 import { commitWithEvidence } from '../lib/transitions';
 import { buildRunnerProfile } from '../lib/runner-profile';
-import { createSession, pauseForSession, type RunnerSession } from '../lib/sessions';
+import { createSession, hasActiveSession, pauseForSession, type RunnerSession } from '../lib/sessions';
 import { getMockUrlRewriteMap } from '../lib/mock-brokers';
 import type { Profile, BrokerRecord, Evidence, EvidenceKind, BrokerSpec, RecordState, ScanListing, Vault } from '@ghostledger/core';
 import { resolveScanTarget, computeRecheckDue, isRecheckDue } from '@ghostledger/core';
@@ -64,6 +64,11 @@ export async function startBrokerScan(brokerId: string): Promise<{
   sessionId: string;
   error?: string;
 }> {
+  // One browser per broker: a double-click or second tab would otherwise
+  // orphan the first session and its Chromium (HARDENING-AUDIT.md P2-8).
+  if (hasActiveSession(brokerId)) {
+    return { sessionId: '', error: 'Scan already running' };
+  }
   const vault = getVault();
   if (vault.isLocked()) {
     return { sessionId: '', error: 'Vault is locked' };

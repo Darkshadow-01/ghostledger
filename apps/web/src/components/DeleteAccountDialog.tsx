@@ -9,6 +9,12 @@ interface DeleteAccountDialogProps {
   onCancel: () => void;
   /** Where to land after a successful delete; defaults to the dashboard. */
   redirectTo?: string;
+  /**
+   * Ask for the current password (the normal case, P2-14). False only for a
+   * damaged account.json — no password can ever verify against it, and asking
+   * for one would promise a check that cannot happen (P1-5).
+   */
+  passwordRequired?: boolean;
 }
 
 /**
@@ -17,18 +23,25 @@ interface DeleteAccountDialogProps {
  * trigger; focus starts on the confirm input — never on the destructive
  * action (§4.7). No <form>: Enter must never trigger the delete.
  */
-export function DeleteAccountDialog({ onCancel, redirectTo = '/' }: DeleteAccountDialogProps) {
+export function DeleteAccountDialog({
+  onCancel,
+  redirectTo = '/',
+  passwordRequired = true,
+}: DeleteAccountDialogProps) {
   const [value, setValue] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const containerRef = useModalFocus(onCancel, '#deleteConfirm');
+  const gated =
+    value !== 'DELETE' || loading || (passwordRequired && password.length === 0);
 
   const handleDelete = async () => {
-    if (value !== 'DELETE' || loading) return;
+    if (gated || loading) return;
     setLoading(true);
     setError(null);
-    const res = await deleteAccount(value);
+    const res = await deleteAccount(value, password);
     if (!res.success) {
       setError(res.error ?? 'Delete failed.');
       setLoading(false);
@@ -37,8 +50,6 @@ export function DeleteAccountDialog({ onCancel, redirectTo = '/' }: DeleteAccoun
     router.push(redirectTo);
     router.refresh();
   };
-
-  const gated = value !== 'DELETE' || loading;
 
   return (
     <div className="modal-scrim" role="dialog" aria-modal="true" aria-labelledby="delete-title">
@@ -55,6 +66,23 @@ export function DeleteAccountDialog({ onCancel, redirectTo = '/' }: DeleteAccoun
           Your encrypted profile data will be unrecoverable without your recovery key, and only
           if you exported it before deleting.
         </p>
+
+        {passwordRequired && (
+          <div className="form-group">
+            <label htmlFor="deletePassword">Current password</label>
+            <input
+              id="deletePassword"
+              type="password"
+              className="form-input"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+            />
+            <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '6px' }}>
+              Required — deleting needs proof that it is you.
+            </p>
+          </div>
+        )}
 
         <div className="form-group">
           <label htmlFor="deleteConfirm">Type DELETE to confirm</label>

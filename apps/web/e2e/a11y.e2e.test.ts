@@ -114,6 +114,54 @@ describe('a11y & keyboard e2e', () => {
     expect(fs.existsSync(`${vaultDir}/vault.db`)).toBe(true);
   });
 
+  it('scan status is announced through a polite live region (P2-9)', async () => {
+    await page().goto(`${base()}/`);
+    const row = page().locator('tr', { hasText: 'Spokeo' });
+    await row.getByRole('button', { name: 'Scan', exact: true }).click();
+
+    // The region exists and carries the in-progress message …
+    const status = page().getByRole('status');
+    await expectVisible(status.filter({ hasText: 'Scanning spokeo' }));
+    // … and updates to the result: the primary feedback channel of the app
+    // must reach screen-reader users (WCAG 2.2 AA 4.1.3).
+    await expectVisible(status.filter({ hasText: /^Scan complete:/ }), 60_000);
+  });
+
+  it('skip link is the first tab stop and moves focus to the content (P2-10)', async () => {
+    await page().goto(`${base()}/`);
+    await page().keyboard.press('Tab');
+    const href = await page().evaluate(
+      () => (document.activeElement as HTMLAnchorElement | null)?.getAttribute('href') ?? null,
+    );
+    expect(href).toBe('#main');
+
+    await page().keyboard.press('Enter');
+    await expect
+      .poll(() => page().evaluate(() => document.activeElement?.id ?? ''))
+      .toBe('main');
+  });
+
+  it('focused text inputs expose a 2px focus-visible outline (P2-11)', async () => {
+    await page().goto(`${base()}/setup`);
+    // Reach a field with the keyboard so :focus-visible genuinely applies —
+    // a programmatic/click focus would not prove the keyboard affordance.
+    let reached = false;
+    for (let i = 0; i < 40 && !reached; i++) {
+      await page().keyboard.press('Tab');
+      reached = await page().evaluate(
+        () => document.activeElement?.classList.contains('form-input') ?? false,
+      );
+    }
+    expect(reached, 'never reached a .form-input by keyboard').toBe(true);
+
+    const outline = await page().evaluate(() => {
+      const s = getComputedStyle(document.activeElement as HTMLElement);
+      return { style: s.outlineStyle, width: parseFloat(s.outlineWidth) };
+    });
+    expect(outline.style).not.toBe('none');
+    expect(outline.width).toBeGreaterThanOrEqual(2);
+  });
+
   it('Lock Vault locks; unlock dialog traps focus, Esc closes, restore to trigger', async () => {
     await page().goto(`${base()}/`);
     const lockBtn = page().getByRole('button', { name: 'Lock Vault' });

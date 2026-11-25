@@ -137,9 +137,9 @@ export async function saveProfileData(data: {
 }
 
 /**
- * Verified wipe of all local data. Account vault: the password is verified
- * first (AccountAuthError before any file is touched), then account + vault
- * are removed together. Legacy vault: core verifies the passphrase against
+ * Verified wipe of all local data. Account vault: deleteAccount verifies the
+ * password first (AccountAuthError before any file is touched), then account +
+ * vault are removed together. Legacy vault: core verifies the passphrase against
  * the encrypted DB first (VaultAuthError before anything is deleted), then
  * removes db, meta, sidecars, and the screenshots directory.
  */
@@ -148,8 +148,7 @@ export async function wipeAllData(passphrase: string): Promise<{ success: boolea
     const store = getAccountStore();
     const vault = getVault();
     if (store.exists()) {
-      await store.verifyPassword(passphrase);
-      await store.deleteAccount('DELETE');
+      await store.deleteAccount('DELETE', passphrase);
       resetVaultInstance();
     } else {
       await vault.wipe(passphrase);

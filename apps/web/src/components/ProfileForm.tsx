@@ -327,6 +327,8 @@ export function ProfileForm({
 
         {status && (
           <div
+            role="status"
+            aria-live="polite"
             style={{
               padding: '12px',
               borderRadius: '6px',
