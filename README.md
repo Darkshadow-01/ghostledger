@@ -59,16 +59,17 @@ version from `package.json`).
 pnpm install
 pnpm --filter @ghostledger/runner exec playwright install --with-deps chromium
 
-pnpm dev        # http://localhost:3000 — creates a vault on first run
+pnpm dev        # http://localhost:3000 — sign up on first run
+                # (email + password; save the GL-XXXX recovery key it shows)
 ```
 
 ### Gates (all must be green before any PR)
 
 ```bash
 pnpm typecheck   # tsc across packages
-pnpm test        # 188 unit/integration tests (core, runner, evals, web)
+pnpm test        # 270 unit/integration tests (core, runner, evals, web)
 pnpm eval        # 75 offline broker-flow evals against fixtures
-pnpm e2e         # 16 Playwright e2e tests against a local mock broker
+pnpm e2e         # 46 Playwright e2e tests against a local mock broker
 ```
 
 `pnpm drift` is deliberately separate: live network, opt-in, never part of
