@@ -252,7 +252,9 @@ describe('Phase B lifecycle e2e', () => {
     await page().getByRole('button', { name: /Wipe All Local Data/ }).click();
     await page().locator('#wipePassphrase').fill(PASSPHRASE);
     await page().getByTestId('wipe-confirm').click();
-    await expectVisible(page().getByText('Unlock Local Privacy Vault'), 30_000);
+    // Role-scoped: Next's route announcer mirrors the page h1, so a bare
+    // getByText matches both and trips strict mode (P3-18 fallout).
+    await expectVisible(page().getByRole('heading', { name: 'Unlock Local Privacy Vault' }), 30_000);
     expect(fs.readdirSync(vaultDir)).toEqual([]);
     // The migrated wipe never opens a native dialog (hooks retained in harness).
     expect(ui!.dialogMessages).toEqual([]);
