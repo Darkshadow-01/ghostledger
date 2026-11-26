@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 import path from 'node:path';
 
 const nextConfig: NextConfig = {
@@ -27,4 +28,13 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default function phaseConfig(phase: string): NextConfig {
+  // `next dev` and `next build`/`next start` default to the same `.next`
+  // dir: starting dev wipes the production build, and turbo's cached
+  // `.next/**` restore re-poisons it (observed twice — 30 e2e 500s).
+  // Dev gets its own dir; build/start keep `.next`.
+  if (phase === PHASE_DEVELOPMENT_SERVER) {
+    return { ...nextConfig, distDir: '.next-dev' };
+  }
+  return nextConfig;
+}

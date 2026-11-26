@@ -26,6 +26,7 @@ Thumbs.db
 
 # Next.js
 apps/web/.next/
+apps/web/.next-dev/
 apps/web/out/
 
 # graphify knowledge graph (rebuild with `graphify update <path>`)
