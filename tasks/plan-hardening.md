@@ -72,7 +72,14 @@
 - **T17** P3-18: give first-run `/` a real `<h1>` (or render `LockedScreen` instead of the dialog when `!vaultStatus.exists`).
 - **T18** P3-20: `mode: 0o600` for `vault.db` creation if reachable; otherwise document as encrypted-content-OK.
 - **T19** P3-22: `@media (prefers-reduced-motion: reduce) { * { transition: none } }` — one line.
-- **T20** hygiene: `pnpm audit --prod` triage (reachability-based, no `--force`), recorded in the PR.
+- **T20** hygiene: `pnpm audit --prod` triage (reachability-based, no `--force`), recorded in the PR. → **Result: 5 advisories triaged, none reachable, no change** (evidence below).
+
+**T20 triage** (`pnpm audit --prod`, 2026-11-26: 2 moderate | 3 high):
+
+| Advisory | Path | Reachability verdict |
+|---|---|---|
+| postcss ×4 (2 high, 2 moderate: sourceMappingURL file read, `</style>` XSS) | `next@15.5.29 > postcss@8.4.31` | **Not reachable.** Build-time only, processing repo-authored CSS; `grep -rl postcss .next/server .next/static` → zero files, so it never ships in the runtime bundle. Fix would be a `pnpm.overrides` pin of a framework build dep — risk without benefit. |
+| zod `<4.6.6` (high: memory exhaustion on oversized constrained collections) | `zod@3.25.76` (direct) | **Not reachable by an untrusted party.** No API route reads a request body at all; zod parses only local vault files, repo `brokers/*.spec.yaml`, and same-origin server actions (Next Origin-check, vault must be unlocked). A local process wanting memory exhaustion has cheaper means. Fix = zod v3→v4 major migration — disproportionate. |
 
 ---
 

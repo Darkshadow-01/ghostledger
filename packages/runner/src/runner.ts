@@ -27,6 +27,30 @@ export interface RunnerOptions {
 export const DEFAULT_TOTAL_TIMEOUT_MS = 600_000;
 
 /**
+ * Redacts profile PII from an error message before it reaches logs/UI.
+ * Profile text is escaped before becoming a pattern (P3-16): `O(Jr)` parsed
+ * as a group and never matched the literal name, `C++` threw SyntaxError from
+ * inside the catch block. Empty values are skipped — `new RegExp('')` would
+ * otherwise splice the placeholder between every character.
+ */
+export function redactPii(message: string, profile: RunnerProfile): string {
+  const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rules: Array<[string, string]> = [
+    // Email before names: `Ada` would otherwise eat the local-part of
+    // `ADA@EXAMPLE.COM` and leave `[REDACTED_NAME]@example.com`.
+    [profile.email, '[REDACTED_EMAIL]'],
+    [profile.name_first, '[REDACTED_NAME]'],
+    [profile.name_last, '[REDACTED_NAME]'],
+    [profile.city, '[REDACTED_LOCATION]'],
+  ];
+  let out = message;
+  for (const [value, placeholder] of rules) {
+    if (value) out = out.replace(new RegExp(escape(value), 'gi'), placeholder);
+  }
+  return out;
+}
+
+/**
  * Starting URL for a flow: caller-supplied, else the spec's entry point,
  * then rewritten to the local mock origin when a rewrite map is active.
  */
@@ -156,13 +180,9 @@ export class FlowRunner {
           };
         }
 
-        // Redact PII from error message
+        // Redact PII from error message (escaped patterns — P3-16)
         const rawMsg = err instanceof Error ? err.message : String(err);
-        const sanitizedMsg = rawMsg
-          .replace(new RegExp(profile.name_first, 'gi'), '[REDACTED_NAME]')
-          .replace(new RegExp(profile.name_last, 'gi'), '[REDACTED_NAME]')
-          .replace(new RegExp(profile.email, 'gi'), '[REDACTED_EMAIL]')
-          .replace(new RegExp(profile.city, 'gi'), '[REDACTED_LOCATION]');
+        const sanitizedMsg = redactPii(rawMsg, profile);
 
         return {
           brokerId: spec.id,

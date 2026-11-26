@@ -59,6 +59,15 @@ describe('Account lifecycle e2e', () => {
   // message — scope every error assertion away from it.
   const alert = () => page().locator('[role="alert"]:not(#__next-route-announcer__)');
 
+  it('first-run / has a real page heading and a setup path (P3-18)', async () => {
+    await page().goto(`${base()}/`);
+    // Fresh vault: the unlock dialog is the whole page — it must carry the
+    // page's h1 (a stressed first-run user lands here with no heading).
+    await expectVisible(page().locator('h1'));
+    expect((await page().locator('h1').first().textContent())?.trim().length).toBeGreaterThan(0);
+    await expectVisible(page().getByRole('link', { name: 'First time? Set up your vault' }));
+  });
+
   it('signs up from /signup and shows the recovery key exactly once', async () => {
     await page().goto(`${base()}/signup`);
     await expectVisible(page().getByRole('heading', { name: 'Create your GhostLedger account' }));

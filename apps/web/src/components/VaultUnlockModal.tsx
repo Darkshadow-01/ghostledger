@@ -65,12 +65,14 @@ function UnlockDialog({ onDismiss }: { onDismiss: () => void }) {
   return (
     <div className="modal-scrim" role="dialog" aria-modal="true" aria-labelledby="unlock-title">
       <div ref={containerRef} tabIndex={-1} className="modal-card" style={{ maxWidth: '480px' }}>
-        <h2
+        {/* h1, not h2: while locked this dialog is the whole page, so it
+         * carries the page heading (P3-18 — first-run `/` had none). */}
+        <h1
           id="unlock-title"
           style={{ fontSize: '17px', fontWeight: '700', marginBottom: '8px' }}
         >
           Unlock Local Privacy Vault
-        </h2>
+        </h1>
         <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
           Your credentials never leave this device. Enter your password to unlock your local vault.
         </p>

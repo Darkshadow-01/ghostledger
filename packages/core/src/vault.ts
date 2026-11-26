@@ -170,6 +170,11 @@ export class Vault {
       testDb.pragma('cipher = sqlcipher');
       testDb.pragma(`key = "x'${keyHex}'"`);
 
+      // SQLite creates the DB at the process umask (0644); the driver has no
+      // mode-on-create, and a legacy 0644 file would never heal itself — so
+      // chmod on every open (P3-20), same repair semantics as account.json.
+      fs.chmodSync(this.dbPath, 0o600);
+
       // Verify key by reading/writing to sqlite_master
       testDb.prepare('SELECT count(*) FROM sqlite_master').get();
 

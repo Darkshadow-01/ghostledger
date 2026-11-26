@@ -312,3 +312,13 @@ button {
 .input-affix-btn:hover {
   text-decoration: underline;
 }
+
+/* P3-22: honor the OS-level motion preference (WCAG 2.3.3).
+ * !important — BrokerTable sets an inline transition, which a plain
+ * `*` rule cannot beat. */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -162,6 +162,16 @@ describe('a11y & keyboard e2e', () => {
     expect(outline.width).toBeGreaterThanOrEqual(2);
   });
 
+  it('honors prefers-reduced-motion by disabling transitions (P3-22)', async () => {
+    await page().goto(`${base()}/`);
+    await page().emulateMedia({ reducedMotion: 'reduce' });
+    const transition = await page().evaluate(() => {
+      const btn = document.querySelector('.btn');
+      return btn ? getComputedStyle(btn).transitionProperty : 'no-.btn';
+    });
+    expect(transition).toBe('none');
+  });
+
   it('Lock Vault locks; unlock dialog traps focus, Esc closes, restore to trigger', async () => {
     await page().goto(`${base()}/`);
     const lockBtn = page().getByRole('button', { name: 'Lock Vault' });

@@ -41,6 +41,14 @@ describe('Vault file permissions (P1-3)', () => {
     expect(ownerOnly(path.join(vaultDir, 'vault.meta.json'))).toBe(0);
   });
 
+  it('creates vault.db owner-only (P3-20)', async () => {
+    const vaultDir = path.join(tempDir, 'vault');
+    const vault = new Vault({ vaultDir });
+    await vault.unlock('CorrectHorseBatteryStaple123!');
+    vault.lock();
+    expect(ownerOnly(path.join(vaultDir, 'vault.db'))).toBe(0);
+  });
+
   it('repairs account.json to owner-only when it is rewritten', async () => {
     const store = new LocalAccountStore({ vaultDir: tempDir });
     await store.signUp('zebulon.quixote@example.com', 'CorrectHorseBatteryStaple123!');
