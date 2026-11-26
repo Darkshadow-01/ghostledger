@@ -52,7 +52,6 @@ export function ProfileForm({
   const [zip, setZip] = useState(initialAddresses[0]?.zip ?? '');
   const [phone, setPhone] = useState(initialPhones[0]?.number ?? '');
 
-  const [revealed, setRevealed] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -112,9 +111,6 @@ export function ProfileForm({
       setLoading(false);
     }
   };
-
-  // PII stays masked until Reveal is pressed (aria-pressed on the toggle).
-  const piiType = revealed ? 'text' : 'password';
 
   const statusEl = status ? (
     <div
@@ -190,30 +186,15 @@ export function ProfileForm({
         )}
 
         <div className="card" style={{ marginBottom: '24px' }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: '16px',
-            }}
-          >
-            <h3 style={{ fontSize: '17px', fontWeight: '600' }}>Personal identity</h3>
-            <button
-              type="button"
-              className="pill"
-              aria-pressed={revealed}
-              onClick={() => setRevealed((v) => !v)}
-            >
-              Reveal
-            </button>
-          </div>
+          <h3 style={{ fontSize: '17px', fontWeight: '600', marginBottom: '16px' }}>
+            Personal identity
+          </h3>
 
           <div className="form-group">
             <label htmlFor="nameFirst">First name</label>
             <input
               id="nameFirst"
-              type={piiType}
+              type="text"
               className="form-input"
               value={nameFirst}
               onChange={(e) => setNameFirst(e.target.value)}
@@ -226,7 +207,7 @@ export function ProfileForm({
             <label htmlFor="nameLast">Last name</label>
             <input
               id="nameLast"
-              type={piiType}
+              type="text"
               className="form-input"
               value={nameLast}
               onChange={(e) => setNameLast(e.target.value)}
@@ -239,7 +220,7 @@ export function ProfileForm({
             <label htmlFor="nameMiddle">Middle name (optional)</label>
             <input
               id="nameMiddle"
-              type={piiType}
+              type="text"
               className="form-input"
               value={nameMiddle}
               onChange={(e) => setNameMiddle(e.target.value)}
@@ -250,7 +231,7 @@ export function ProfileForm({
             <label htmlFor="email">Email</label>
             <input
               id="email"
-              type={revealed ? 'email' : 'password'}
+              type="email"
               className="form-input"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -266,7 +247,7 @@ export function ProfileForm({
             <label htmlFor="dobYear">Birth year</label>
             <input
               id="dobYear"
-              type={piiType}
+              type="text"
               className="form-input"
               value={dobYear}
               onChange={(e) => setDobYear(e.target.value)}
@@ -278,7 +259,7 @@ export function ProfileForm({
             <label htmlFor="city">City</label>
             <input
               id="city"
-              type={piiType}
+              type="text"
               className="form-input"
               value={city}
               onChange={(e) => setCity(e.target.value)}
@@ -291,7 +272,7 @@ export function ProfileForm({
             <label htmlFor="state">State (2-letter)</label>
             <input
               id="state"
-              type={piiType}
+              type="text"
               className="form-input"
               maxLength={2}
               value={state}
@@ -305,7 +286,7 @@ export function ProfileForm({
             <label htmlFor="zip">Zip (optional)</label>
             <input
               id="zip"
-              type={piiType}
+              type="text"
               className="form-input"
               value={zip}
               onChange={(e) => setZip(e.target.value)}
@@ -316,7 +297,7 @@ export function ProfileForm({
             <label htmlFor="phone">Phone (E.164: +1XXXXXXXXXX)</label>
             <input
               id="phone"
-              type={piiType}
+              type="text"
               className="form-input"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}

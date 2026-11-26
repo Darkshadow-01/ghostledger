@@ -24,7 +24,7 @@ const KEY_RE = /^GL-([A-Z0-9]{4}-){4}[A-Z0-9]{4}$/;
 /**
  * Slice 2 account lifecycle, driven end-to-end through the real UI with zero
  * server egress: sign-up → one-time recovery key → wrong-password rejection
- * (no enumeration) → masked email → password change → recovery-key rotation →
+ * (no enumeration) → email in full on /profile → password change → recovery-key rotation →
  * typed-DELETE account removal. Zero PII in browser console and server logs
  * is asserted for the whole file.
  */
@@ -122,16 +122,15 @@ describe('Account lifecycle e2e', () => {
     await expectVisible(page().getByRole('heading', { name: 'Removal Dashboard' }));
   });
 
-  it('shows the account email masked on /profile until Reveal', async () => {
+  it('shows the account email in full on /profile with no Reveal control', async () => {
     await page().goto(`${base()}/profile`);
     await expectVisible(page().getByRole('heading', { name: 'User Profile' }));
-    await expectVisible(page().getByText('z••••••@example.com'));
-    expect(await page().getByText(PII.email, { exact: false }).count()).toBe(0);
-
-    const revealBtn = page().getByRole('button', { name: 'Reveal' }).first();
-    await revealBtn.click();
-    await expect.poll(async () => await revealBtn.getAttribute('aria-pressed')).toBe('true');
+    // Full email, no mask — profile values are plain by design now.
     await expectVisible(page().getByText(PII.email, { exact: false }));
+    expect(await page().getByText(/z•+@example\.com/).count()).toBe(0);
+    expect(await page().getByRole('button', { name: 'Reveal' }).count()).toBe(0);
+    // Passwords stay masked regardless: type=password on the change form.
+    expect(await page().locator('#currentPassword').getAttribute('type')).toBe('password');
   });
 
   it('changes the password; the old one stops working', async () => {

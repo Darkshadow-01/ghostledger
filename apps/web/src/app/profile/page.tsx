@@ -32,9 +32,6 @@ export default async function ProfilePage() {
         <p style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>
           Your account and profile stay on this device. Nothing is uploaded.
         </p>
-        <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginTop: '4px' }}>
-          Fields are masked until you select Reveal.
-        </p>
       </div>
 
       {account.exists && account.email && <AccountSection email={account.email} />}

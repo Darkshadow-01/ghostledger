@@ -11,13 +11,6 @@ interface AccountSectionProps {
 
 type SectionStatus = { ok: boolean; msg: string } | null;
 
-/** First char + fixed mask + domain (design 09: `y••••••@example.com`). */
-function maskEmail(email: string): string {
-  const at = email.indexOf('@');
-  if (at < 1) return '••••••';
-  return `${email[0]}••••••${email.slice(at)}`;
-}
-
 function statusEl(status: SectionStatus, role: 'alert' | 'status') {
   if (!status) return null;
   return (
@@ -35,12 +28,11 @@ function statusEl(status: SectionStatus, role: 'alert' | 'status') {
 }
 
 /**
- * Account card (design 09): masked email + Reveal (aria-pressed), change
- * password, one-time recovery key status + rotation, typed-confirmation
- * delete. Profile PII stays in ProfileForm below.
+ * Account card: account email in full, change password, one-time recovery
+ * key status + rotation, typed-confirmation delete. Profile PII stays in
+ * ProfileForm below; only password inputs mask.
  */
 export function AccountSection({ email }: AccountSectionProps) {
-  const [emailRevealed, setEmailRevealed] = useState(false);
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [curRevealed, setCurRevealed] = useState(false);
@@ -100,23 +92,13 @@ export function AccountSection({ email }: AccountSectionProps) {
       <div
         style={{
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
+          alignItems: 'baseline',
+          gap: '12px',
           marginBottom: '4px',
         }}
       >
         <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>Email</span>
-        <button
-          type="button"
-          className="pill"
-          aria-pressed={emailRevealed}
-          onClick={() => setEmailRevealed((v) => !v)}
-        >
-          Reveal
-        </button>
-      </div>
-      <div style={{ fontSize: '15px', marginBottom: '4px' }}>
-        {emailRevealed ? email : maskEmail(email)}
+        <span style={{ fontSize: '15px' }}>{email}</span>
       </div>
       <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '16px' }}>
         Credentials never leave this device.

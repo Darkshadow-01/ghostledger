@@ -27,7 +27,7 @@ export default async function SetupPage() {
           Your profile lives in an encrypted local vault. Nothing is uploaded, ever.
         </p>
         <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginTop: '4px' }}>
-          Fields are masked by default — Reveal shows a value only when you ask.
+          Fields show in plain text — only passwords are masked.
         </p>
       </div>
 

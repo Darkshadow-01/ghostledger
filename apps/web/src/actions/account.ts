@@ -18,7 +18,7 @@ function authFailure(err: unknown, fallback: string): AuthResult {
   return { success: false, error: err instanceof Error ? err.message : fallback };
 }
 
-/** Local account state for the profile page — email is shown masked by default. */
+/** Local account state for the profile page — email is returned in full. */
 export async function getAccountStatus(): Promise<{
   exists: boolean;
   email: string | null;

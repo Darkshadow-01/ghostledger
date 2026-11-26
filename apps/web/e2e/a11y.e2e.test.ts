@@ -57,24 +57,12 @@ describe('a11y & keyboard e2e', () => {
       };
     });
 
-  it('Setup masks PII by default; Reveal toggles aria-pressed', async () => {
+  it('Setup shows profile fields in plain text; no Reveal control exists', async () => {
     await page().goto(`${base()}/setup`);
-    const bodyText = await page().innerText('body');
-    expect(bodyText).not.toContain(PII.first);
-    expect(bodyText).not.toContain(PII.last);
-    expect(bodyText).not.toContain(PII.email);
-    expect(await page().locator('#nameFirst').getAttribute('type')).toBe('password');
-    expect(await page().locator('#email').getAttribute('type')).toBe('password');
-
-    const reveal = page().getByRole('button', { name: 'Reveal' });
-    expect(await reveal.getAttribute('aria-pressed')).toBe('false');
-    await reveal.click();
-    expect(await reveal.getAttribute('aria-pressed')).toBe('true');
+    // Spec change: values are plain by default; only password inputs mask.
     expect(await page().locator('#nameFirst').getAttribute('type')).toBe('text');
     expect(await page().locator('#email').getAttribute('type')).toBe('email');
-    await reveal.click();
-    expect(await reveal.getAttribute('aria-pressed')).toBe('false');
-    expect(await page().locator('#nameFirst').getAttribute('type')).toBe('password');
+    expect(await page().getByRole('button', { name: 'Reveal' }).count()).toBe(0);
   });
 
   it('Broker Detail masks the profile URL until Reveal', async () => {
