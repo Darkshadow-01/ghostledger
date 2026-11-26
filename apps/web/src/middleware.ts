@@ -21,12 +21,24 @@ const CONTENT_SECURITY_POLICY = [
   "object-src 'none'",
   "base-uri 'self'",
   "frame-ancestors 'none'",
-].join('; ');
+];
+
+/** Per-request CSP; `isDev` is the only branch so prod output stays audited-verbatim. */
+export function buildCsp(nonce: string, isDev: boolean): string {
+  const directives = [...CONTENT_SECURITY_POLICY];
+  if (isDev) {
+    // next dev wraps modules in eval'd source maps; without 'unsafe-eval'
+    // the browser kills all client JS and pages never hydrate (measured —
+    // submit buttons stayed disabled). Prod never evals, so never leaks.
+    directives[1] += " 'unsafe-eval'";
+  }
+  return directives.join('; ').replace('%NONCE%', nonce);
+}
 
 export function middleware(request: NextRequest): NextResponse {
   // Unpredictable per response — a static nonce would be reusable by an attacker.
   const nonce = crypto.randomUUID().replaceAll('-', '');
-  const csp = CONTENT_SECURITY_POLICY.replace('%NONCE%', nonce);
+  const csp = buildCsp(nonce, process.env.NODE_ENV === 'development');
 
   // Next reads the CSP off the *request* to stamp the nonce onto its own
   // inline scripts (next/dist/server/render.js:412); the browser reads it

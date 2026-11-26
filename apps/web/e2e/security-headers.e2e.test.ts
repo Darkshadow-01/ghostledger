@@ -56,6 +56,9 @@ describe('HTTP security headers e2e (P1-6)', () => {
     for (const directive of EXPECTED_CSP) {
       expect(csp, `${pathname} CSP missing "${directive}"`).toContain(directive);
     }
+    // Prod (`next start`) must never ship the dev-only escape hatch: the
+    // build server is what users run, and 'unsafe-eval' would undo T6.
+    expect(csp, `${pathname} leaked unsafe-eval`).not.toContain('unsafe-eval');
     expect(h.get('x-content-type-options')).toBe('nosniff');
     expect(h.get('x-frame-options')).toBe('DENY');
     expect(h.get('referrer-policy')).toBe('no-referrer');
