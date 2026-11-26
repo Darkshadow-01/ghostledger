@@ -65,17 +65,11 @@ describe('a11y & keyboard e2e', () => {
     expect(await page().getByRole('button', { name: 'Reveal' }).count()).toBe(0);
   });
 
-  it('Broker Detail masks the profile URL until Reveal', async () => {
+  it('Broker Detail shows the profile URL in plain text; no Reveal control exists', async () => {
     await page().goto(`${base()}/broker/spokeo`);
-    expect(await page().locator('#profileUrl').getAttribute('type')).toBe('password');
-    const reveal = page().getByRole('button', { name: 'Reveal' });
-    expect(await reveal.getAttribute('aria-pressed')).toBe('false');
-    await reveal.click();
-    expect(await reveal.getAttribute('aria-pressed')).toBe('true');
+    // Same spec as /setup and /profile: only password inputs mask.
     expect(await page().locator('#profileUrl').getAttribute('type')).toBe('url');
-    await reveal.click();
-    expect(await reveal.getAttribute('aria-pressed')).toBe('false');
-    expect(await page().locator('#profileUrl').getAttribute('type')).toBe('password');
+    expect(await page().getByRole('button', { name: 'Reveal' }).count()).toBe(0);
   });
 
   it('Pause modal closes on Escape (Esc = Abort, run stops)', async () => {

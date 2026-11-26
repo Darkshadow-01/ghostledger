@@ -22,7 +22,6 @@ export function OptOutRunner({ brokerId, brokerName, optOutType }: OptOutRunnerP
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
-  const [urlRevealed, setUrlRevealed] = useState(false);
 
   // Poll session status while running or paused
   useEffect(() => {
@@ -102,28 +101,16 @@ export function OptOutRunner({ brokerId, brokerName, optOutType }: OptOutRunnerP
 
       <div className="card">
         <div className="form-group">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <label htmlFor="profileUrl">Profile URL</label>
-            <button
-              type="button"
-              className="pill"
-              aria-pressed={urlRevealed}
-              onClick={() => setUrlRevealed((v) => !v)}
-            >
-              Reveal
-            </button>
-          </div>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <input
-              id="profileUrl"
-              type={urlRevealed ? 'url' : 'password'}
-              className="form-input"
-              value={profileUrl}
-              onChange={(e) => setProfileUrl(e.target.value)}
-              placeholder="https://www.spokeo.com/profile/••••••••"
-              disabled={sessionStatus === 'running' || sessionStatus === 'paused'}
-            />
-          </div>
+          <label htmlFor="profileUrl">Profile URL</label>
+          <input
+            id="profileUrl"
+            type="url"
+            className="form-input"
+            value={profileUrl}
+            onChange={(e) => setProfileUrl(e.target.value)}
+            placeholder="https://www.spokeo.com/profile/123456789"
+            disabled={sessionStatus === 'running' || sessionStatus === 'paused'}
+          />
         </div>
 
         {error && (
