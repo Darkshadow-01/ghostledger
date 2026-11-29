@@ -1,0 +1,6 @@
+{
+  "summary":  "Architectural and UX implementation plan for dropping the Android module, adding a stateless HIBP breach exposure finder with two-tier visibility controls, and expanding the catalog to ~100 data brokers, social platforms, and search engines.",
+  "updatedAt":  "2026-11-28T08:11:27.656201354Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

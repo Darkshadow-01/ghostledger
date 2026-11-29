@@ -1,0 +1,6 @@
+{
+  "name": "GhostLedger",
+  "description": "Local-first, cryptographically verifiable data broker removal and privacy compliance workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

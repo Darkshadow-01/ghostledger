@@ -1,0 +1,581 @@
+<script lang="ts">
+  import { fly } from 'svelte/transition';
+  import {
+    ArrowLeft,
+    Check,
+    CheckCircle2,
+    Copy,
+    FileText,
+    Play,
+    RefreshCw,
+    ShieldCheck,
+    Upload,
+  } from 'lucide-svelte';
+  import type {
+    AuditEntry,
+    BrokerRecord,
+    BrokerSpec,
+    Jurisdiction,
+    LedgerVerificationResult,
+    UserProfile,
+  } from '../types/ghostledger';
+  import { CATEGORY_LABELS, collectRequiredFields } from '../lib/brokers';
+  import { runPreFlight } from '../lib/preflight';
+  import { generateLegalNotice } from '../lib/notices';
+  import { buildBrokerDossierPdf } from '../lib/pdf';
+  import {
+    readFileAsDataUrl,
+    renderLocalReceiptSnapshot,
+    triggerBlobDownload,
+  } from '../lib/evidence-helper';
+  import { isRecheckDue, validateConfirmationEvidence } from '../lib/state-machine';
+  import { pairBeforeAfter } from '../lib/evidence-pair';
+  import { sanitizeEvidenceDataUrl } from '../lib/sanitize';
+  import StatusIndicator from './StatusIndicator.svelte';
+
+  const STEP_LABELS = ['Scanned', 'Exposure', 'Submitted', 'Confirmed'];
+
+  let {
+    spec,
+    record,
+    profile,
+    auditLog,
+    ledgerStatus,
+    onBack,
+    onLaunchFlow,
+    onConfirmRemoved,
+    onAttachAfterSubmitProof,
+    onSimulateOverdueForPreview,
+  }: {
+    spec: BrokerSpec;
+    record: BrokerRecord;
+    profile: UserProfile | null;
+    auditLog: AuditEntry[];
+    ledgerStatus: LedgerVerificationResult;
+    onBack: () => void;
+    onLaunchFlow: (mode: 'scan' | 'opt_out') => void;
+    onConfirmRemoved: () => Promise<void>;
+    onAttachAfterSubmitProof: (evidence: {
+      fileName: string;
+      mimeType: string;
+      dataUrl: string;
+    }) => Promise<void>;
+    onSimulateOverdueForPreview: () => Promise<void>;
+  } = $props();
+
+  let jurisdiction = $state<Jurisdiction>('ccpa');
+  let copiedNotice = $state(false);
+  let actionError = $state<string | null>(null);
+  let actionSuccess = $state<string | null>(null);
+
+  function activeStepIndex(state: BrokerRecord['state']): number {
+    switch (state) {
+      case 'not_scanned':
+        return 0;
+      case 'not_found':
+      case 'found':
+      case 'reappeared':
+        return 1;
+      case 'submitted':
+      case 'awaiting_email':
+        return 2;
+      case 'confirmed_removed':
+        return 3;
+    }
+  }
+
+  const optOutPreflight = $derived(
+    runPreFlight({
+      vaultUnlocked: true,
+      profile,
+      spec,
+      record,
+      mode: 'opt_out',
+    })
+  );
+  // Opt-out is matrix-valid only from active exposure or an in-flight submission:
+  // not_scanned/not_found have nothing to remove yet, confirmed_removed needs a
+  // reappearance first.
+  const canLaunchOptOut = $derived(
+    record.state === 'found' ||
+      record.state === 'reappeared' ||
+      record.state === 'submitted' ||
+      record.state === 'awaiting_email'
+  );
+  const requiredFields = $derived(collectRequiredFields(spec));
+  const validConfirmationEvidence = $derived(validateConfirmationEvidence(record, record.evidence));
+  const notice = $derived(generateLegalNotice({ jurisdiction, spec, record, profile }));
+  const brokerAudits = $derived(
+    auditLog.filter((e) => e.broker_id === spec.id).slice().reverse()
+  );
+  const due = $derived(isRecheckDue(record));
+  const currentStep = $derived(activeStepIndex(record.state));
+  const evidenceSplit = $derived(pairBeforeAfter(record.evidence));
+
+  async function handleConfirmClick() {
+    actionError = null;
+    actionSuccess = null;
+    try {
+      await onConfirmRemoved();
+      actionSuccess = 'Marked confirmed_removed backed by SHA-256 verification evidence.';
+    } catch (err) {
+      actionError = err instanceof Error ? err.message : 'Unable to confirm removal.';
+    }
+  }
+
+  async function handleUploadAfterSubmit(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    actionError = null;
+    actionSuccess = null;
+    try {
+      const read = await readFileAsDataUrl(file);
+      await onAttachAfterSubmitProof(read);
+      actionSuccess = 'Attached SHA-256 after-submit verification proof to local vault.';
+    } catch (err) {
+      actionError = err instanceof Error ? err.message : 'Failed to attach proof.';
+    }
+  }
+
+  async function handleCaptureAfterSubmitReceipt() {
+    actionError = null;
+    actionSuccess = null;
+    try {
+      const receipt = renderLocalReceiptSnapshot({
+        spec,
+        kind: 'after_submit',
+        headline: 'Confirmation Email / Deletion Verified',
+        detail: `Post-submission confirmation recorded locally for ${spec.name}`,
+      });
+      await onAttachAfterSubmitProof(receipt);
+      actionSuccess = 'Captured local after-submit verification receipt with SHA-256 digest.';
+    } catch (err) {
+      actionError = err instanceof Error ? err.message : 'Failed to capture receipt.';
+    }
+  }
+
+  async function handleCopyNotice() {
+    try {
+      await navigator.clipboard.writeText(`${notice.subject}\n\n${notice.body}`);
+      copiedNotice = true;
+      setTimeout(() => {
+        copiedNotice = false;
+      }, 2000);
+    } catch {
+      actionError = 'Clipboard unavailable in this browser context.';
+    }
+  }
+
+  function handleDownloadDossier() {
+    const pdfBytes = buildBrokerDossierPdf({
+      spec,
+      record,
+      profile,
+      auditEntries: auditLog,
+      ledgerStatus,
+      jurisdiction,
+    });
+    triggerBlobDownload(pdfBytes, `ghostledger-${spec.id}-dossier.pdf`, 'application/pdf');
+  }
+</script>
+
+<div class="space-y-8">
+  <div>
+    <button
+      type="button"
+      onclick={onBack}
+      class="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+    >
+      <ArrowLeft class="w-3.5 h-3.5" aria-hidden="true" />
+      <span>Back to Dashboard</span>
+    </button>
+
+    <div class="mt-3 flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-[-0.025em] text-[var(--text-primary)]">
+          {spec.name}
+        </h1>
+        <p class="mt-1 text-xs text-[var(--text-muted)]">
+          {CATEGORY_LABELS[spec.category]} ·
+          {spec.spec_status === 'verified' ? 'Verified spec' : 'Pending inspection'} ·
+          {spec.opt_out_url} · Recheck every {spec.recheck_days} days
+        </p>
+        <p class="mt-1.5 text-xs text-[var(--text-secondary)]">{spec.notes}</p>
+      </div>
+      <StatusIndicator state={record.state} recheckDue={due} />
+    </div>
+
+    <div class="surface-card mt-5 rounded-lg p-4">
+      <div class="grid grid-cols-4 gap-3">
+        {#each STEP_LABELS as label, idx (label)}
+          {@const reached = idx <= currentStep && record.state !== 'not_scanned'}
+          {@const isCurrent = idx === currentStep}
+          <div class="space-y-2">
+            <div class="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+              <div
+                class="h-full transition-all duration-300 {record.state === 'reappeared' && idx === 1
+                  ? 'bg-[var(--danger-icon)]'
+                  : reached || (idx === 0 && isCurrent)
+                    ? 'bg-[var(--accent-primary)]'
+                    : 'bg-transparent'}"
+                style="width: {reached || (idx === 0 && isCurrent) ? '100%' : '0%'}"
+              ></div>
+            </div>
+            <div
+              class="text-xs font-medium {isCurrent
+                ? 'text-[var(--text-primary)]'
+                : 'text-[var(--text-muted)]'}"
+            >
+              {idx + 1}. {label}
+            </div>
+          </div>
+        {/each}
+      </div>
+    </div>
+  </div>
+
+  {#if actionError}
+    <div
+      in:fly={{ y: -4, duration: 140 }}
+      role="alert"
+      class="rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-sm text-[var(--danger-text)]"
+    >
+      {actionError}
+    </div>
+  {/if}
+
+  {#if actionSuccess}
+    <div
+      in:fly={{ y: -4, duration: 140 }}
+      role="status"
+      aria-live="polite"
+      class="rounded-md border border-[var(--border-strong)] bg-[var(--success-bg)] px-4 py-3 text-sm text-[var(--success-text)]"
+    >
+      {actionSuccess}
+    </div>
+  {/if}
+
+  <section class="grid gap-6 lg:grid-cols-2">
+    <div class="surface-card rounded-lg p-5">
+      <h2 class="text-base font-semibold text-[var(--text-primary)]">Pre-flight readiness</h2>
+      <p class="mt-1 text-xs text-[var(--text-secondary)]">
+        Required fields are checked locally before any assisted workflow starts.
+      </p>
+
+      <ul class="mt-4 space-y-2 text-sm">
+        {#each requiredFields as field (field)}
+          {@const present = optOutPreflight.present_fields.includes(field)}
+          <li
+            class="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2 last:border-b-0 last:pb-0"
+          >
+            <span class="font-mono-tabular text-xs text-[var(--text-primary)]">{field}</span>
+            <span
+              class="text-xs font-medium {present
+                ? 'text-[var(--success-text)]'
+                : 'text-[var(--danger-text)]'}"
+            >
+              {present ? 'Present in vault' : 'Missing'}
+            </span>
+          </li>
+        {/each}
+      </ul>
+
+      <div class="mt-5 flex flex-wrap gap-2.5">
+        <button
+          type="button"
+          onclick={() => onLaunchFlow('scan')}
+          class="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.97]"
+        >
+          <RefreshCw class="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{record.state === 'not_scanned' ? 'Run Assisted Scan' : 'Run Recheck Scan'}</span>
+        </button>
+
+        {#if canLaunchOptOut}
+          <button
+            type="button"
+            onclick={() => onLaunchFlow('opt_out')}
+            class="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] active:scale-[0.97]"
+          >
+            <Play class="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Launch Assisted Opt-Out</span>
+          </button>
+        {/if}
+      </div>
+    </div>
+
+    <div class="surface-card rounded-lg p-5">
+      <h2 class="text-base font-semibold text-[var(--text-primary)]">Evidence-gated confirmation</h2>
+      <p class="mt-1 text-xs text-[var(--text-secondary)]">
+        GhostLedger strictly refuses to mark a broker as
+        <code class="font-mono-tabular">confirmed_removed</code> unless an
+        <code class="font-mono-tabular">after_submit</code> proof with a valid SHA-256 digest is
+        stored locally.
+      </p>
+
+      <div class="mt-4 space-y-2 text-xs text-[var(--text-secondary)]">
+        <div class="flex justify-between">
+          <span>Submitted at</span>
+          <span class="font-mono-tabular text-[var(--text-primary)]">
+            {record.submitted_at
+              ? new Date(record.submitted_at).toISOString().slice(0, 16).replace('T', ' ')
+              : '—'}
+          </span>
+        </div>
+        <div class="flex justify-between">
+          <span>Recheck due</span>
+          <span class="font-mono-tabular text-[var(--text-primary)]">
+            {record.recheck_due ? new Date(record.recheck_due).toISOString().slice(0, 10) : '—'}
+          </span>
+        </div>
+        <div class="flex justify-between">
+          <span>Confirmation proof</span>
+          <span
+            class="font-medium {validConfirmationEvidence
+              ? 'text-[var(--success-text)]'
+              : 'text-[var(--warning-text)]'}"
+          >
+            {validConfirmationEvidence ? 'Verified SHA-256 on disk' : 'Required before confirm'}
+          </span>
+        </div>
+      </div>
+
+      {#if record.state === 'submitted' || record.state === 'awaiting_email'}
+        <div class="mt-5 space-y-3 border-t border-[var(--border-hairline)] pt-4">
+          <div class="flex flex-wrap gap-2">
+            <label
+              class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+            >
+              <Upload class="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Attach confirmation screenshot</span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onchange={handleUploadAfterSubmit}
+                class="sr-only"
+              />
+            </label>
+            <button
+              type="button"
+              onclick={handleCaptureAfterSubmitReceipt}
+              class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.97]"
+            >
+              <ShieldCheck class="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Capture confirmation receipt</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onclick={handleConfirmClick}
+              class="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] active:scale-[0.97]"
+            >
+              <CheckCircle2 class="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Confirm Removed</span>
+            </button>
+
+            {#if !due}
+              <button
+                type="button"
+                onclick={onSimulateOverdueForPreview}
+                class="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] underline underline-offset-4"
+              >
+                Mark recheck overdue
+              </button>
+            {/if}
+          </div>
+        </div>
+      {/if}
+    </div>
+  </section>
+
+  <section class="surface-card rounded-lg p-5">
+    <h2 class="text-base font-semibold text-[var(--text-primary)]">
+      Evidence gallery ({record.evidence.length})
+    </h2>
+    <p class="mt-1 text-xs text-[var(--text-secondary)]">
+      Before/after snapshots and verification receipts hashed with SHA-256 inside your local vault.
+    </p>
+
+    {#if record.evidence.length === 0}
+      <p class="mt-4 text-sm text-[var(--text-muted)]">
+        No evidence attached for {spec.name} yet. Run a scan or assisted opt-out to record
+        timestamped proof.
+      </p>
+    {:else}
+      <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {#each evidenceSplit.pairs as pair, idx (pair.after.id)}
+          <article
+            in:fly={{ y: 8, duration: 160, delay: idx * 30 }}
+            class="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 sm:col-span-2"
+          >
+            <div class="text-xs font-medium text-[var(--text-primary)]">
+              Before → After · opt-out submission
+            </div>
+            <div class="mt-2.5 grid grid-cols-2 gap-3">
+              {#each [
+                { label: 'Before', item: pair.before },
+                { label: 'After', item: pair.after },
+              ] as side (side.label)}
+                <div class="min-w-0">
+                  <div class="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    {side.label}
+                  </div>
+                  {#if side.item && sanitizeEvidenceDataUrl(side.item.data_url)}
+                    <img
+                      src={sanitizeEvidenceDataUrl(side.item.data_url)}
+                      alt="{spec.name} {side.label.toLowerCase()} evidence"
+                      referrerpolicy="no-referrer"
+                      class="mt-1.5 h-32 w-full rounded object-cover bg-black/20"
+                    />
+                  {:else if side.item}
+                    <div class="mt-1.5 flex h-32 items-center justify-center rounded bg-[var(--bg-subtle)] text-[11px] text-[var(--text-muted)]">
+                      no preview
+                    </div>
+                  {:else}
+                    <div class="mt-1.5 flex h-32 items-center justify-center rounded border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[11px] text-[var(--text-muted)]">
+                      no earlier scan recorded
+                    </div>
+                  {/if}
+                  <div class="mt-1.5 truncate font-mono-tabular text-[10px] text-[var(--text-muted)]">
+                    {side.item
+                      ? `sha256: ${side.item.sha256}`
+                      : '—'}
+                  </div>
+                  <div class="truncate text-[10px] text-[var(--text-muted)]">
+                    {side.item
+                      ? new Date(side.item.taken_at).toISOString().slice(0, 16).replace('T', ' ')
+                      : ''}
+                  </div>
+                </div>
+              {/each}
+            </div>
+          </article>
+        {/each}
+        {#each evidenceSplit.singles.slice().reverse() as item, idx (item.id)}
+          {@const safeSrc = sanitizeEvidenceDataUrl(item.data_url)}
+          <article
+            in:fly={{ y: 8, duration: 160, delay: (evidenceSplit.pairs.length + idx) * 30 }}
+            class="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3"
+          >
+            {#if safeSrc}
+              <img
+                src={safeSrc}
+                alt="{spec.name} {item.kind} evidence"
+                referrerpolicy="no-referrer"
+                class="h-36 w-full rounded object-cover bg-black/20"
+              />
+            {/if}
+            <div class="mt-2.5 text-xs font-medium text-[var(--text-primary)]">
+              {item.kind} · {new Date(item.taken_at).toISOString().slice(0, 16).replace('T', ' ')}
+            </div>
+            <div class="mt-1 truncate font-mono-tabular text-[11px] text-[var(--text-muted)]">
+              sha256: {item.sha256}
+            </div>
+          </article>
+        {/each}
+      </div>
+    {/if}
+  </section>
+
+  <section class="surface-card rounded-lg p-5">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h2 class="text-base font-semibold text-[var(--text-primary)]">
+          Statutory Legal Notice &amp; PDF Dossier
+        </h2>
+        <p class="mt-1 text-xs text-[var(--text-secondary)]">
+          Pure client-side template generator + `%PDF-1.4` dossier export for overdue or reappeared
+          records.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onclick={handleCopyNotice}
+          class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.97]"
+        >
+          {#if copiedNotice}
+            <Check class="w-3.5 h-3.5 text-[var(--success-text)]" aria-hidden="true" />
+          {:else}
+            <Copy class="w-3.5 h-3.5" aria-hidden="true" />
+          {/if}
+          <span>{copiedNotice ? 'Copied notice' : 'Copy notice'}</span>
+        </button>
+
+        <button
+          type="button"
+          onclick={handleDownloadDossier}
+          class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] active:scale-[0.97]"
+        >
+          <FileText class="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Download PDF Dossier</span>
+        </button>
+      </div>
+    </div>
+
+    <div
+      role="tablist"
+      aria-label="Legal jurisdiction"
+      class="mt-4 inline-flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-1"
+    >
+      {#each [
+        { id: 'ccpa' as const, label: 'CCPA / CPRA (US)' },
+        { id: 'gdpr' as const, label: 'GDPR Art. 17 (EU/UK)' },
+        { id: 'pdpa' as const, label: 'PDPA (Singapore)' },
+      ] as tab (tab.id)}
+        {@const active = jurisdiction === tab.id}
+        <button
+          role="tab"
+          type="button"
+          aria-selected={active}
+          onclick={() => {
+            jurisdiction = tab.id;
+          }}
+          class="min-h-[34px] rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 {active
+            ? 'bg-[var(--bg-subtle)] text-[var(--text-primary)]'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
+        >
+          {tab.label}
+        </button>
+      {/each}
+    </div>
+
+    <div data-testid="statutory-notice" class="mt-4">
+      <div class="text-xs text-[var(--text-muted)]">
+        {notice.citation} · Statutory deadline: {notice.statutory_deadline_days} days
+      </div>
+      <pre
+        class="mt-2 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4 font-mono-tabular text-xs leading-relaxed text-[var(--text-primary)]"
+      >{notice.subject}
+
+{notice.body}</pre>
+    </div>
+  </section>
+
+  <section class="surface-card rounded-lg p-5">
+    <h2 class="text-base font-semibold text-[var(--text-primary)]">
+      Broker audit timeline ({brokerAudits.length})
+    </h2>
+    {#if brokerAudits.length === 0}
+      <p class="mt-3 text-sm text-[var(--text-muted)]">No state transitions recorded yet.</p>
+    {:else}
+      <ul class="mt-3 divide-y divide-[var(--border-hairline)] text-xs">
+        {#each brokerAudits as entry (entry.id)}
+          <li class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-mono-tabular text-[var(--text-muted)]">#{entry.seq}</span>
+              <span class="mx-2 text-[var(--text-primary)] font-medium">{entry.summary}</span>
+            </div>
+            <div class="font-mono-tabular text-[var(--text-muted)]">
+              {new Date(entry.timestamp).toISOString().slice(0, 19).replace('T', ' ')} ·
+              {entry.entry_hash.slice(0, 12)}
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
+</div>

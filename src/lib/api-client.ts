@@ -1,0 +1,297 @@
+import type {
+  SecurityEventsResponse,
+  ServerSessionBootstrap,
+  ServerUserPayload,
+} from '../types/ghostledger';
+
+let inMemoryCsrfToken = '';
+let inFlightBootstrap: Promise<ServerSessionBootstrap> | null = null;
+
+export function setCsrfToken(token: string): void {
+  inMemoryCsrfToken = token;
+}
+
+export function getCsrfToken(): string {
+  return inMemoryCsrfToken;
+}
+
+async function apiRequest<T>(
+  path: string,
+  options: {
+    method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    body?: unknown;
+    retriedCsrf?: boolean;
+  } = {}
+): Promise<T> {
+  const method = options.method ?? 'GET';
+  if (method !== 'GET' && !inMemoryCsrfToken && path !== '/api/auth/session') {
+    await bootstrapServerSession().catch(() => undefined);
+  }
+
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (method !== 'GET' && inMemoryCsrfToken) {
+    headers['X-CSRF-Token'] = inMemoryCsrfToken;
+  }
+
+  const res = await fetch(path, {
+    method,
+    credentials: 'include',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+
+  const contentType = res.headers.get('content-type') || '';
+  const data = contentType.includes('application/json')
+    ? ((await res.json()) as Record<string, unknown>)
+    : null;
+
+  if (data && typeof data.csrfToken === 'string' && data.csrfToken) {
+    inMemoryCsrfToken = data.csrfToken;
+  }
+
+  if (res.status === 403 && method !== 'GET' && !options.retriedCsrf) {
+    await bootstrapServerSession().catch(() => undefined);
+    if (inMemoryCsrfToken) {
+      return apiRequest<T>(path, { ...options, retriedCsrf: true });
+    }
+  }
+
+  if (!res.ok) {
+    const message =
+      (data && typeof data.error === 'string' && data.error) ||
+      `Request failed (${res.status})`;
+    throw new Error(message);
+  }
+
+  return data as T;
+}
+
+export async function bootstrapServerSession(): Promise<ServerSessionBootstrap> {
+  if (inFlightBootstrap) {
+    return inFlightBootstrap;
+  }
+  inFlightBootstrap = apiRequest<ServerSessionBootstrap>('/api/auth/session')
+    .then((result) => {
+      if (result.csrfToken) {
+        setCsrfToken(result.csrfToken);
+      }
+      return result;
+    })
+    .finally(() => {
+      inFlightBootstrap = null;
+    });
+  return inFlightBootstrap;
+}
+
+export async function signupOnServer(params: {
+  email: string;
+  password: string;
+  recoveryVerifier: string;
+  accountEnvelope: string;
+  vaultEnvelope: string;
+}): Promise<{ authenticated: true; csrfToken: string; user: ServerUserPayload }> {
+  return apiRequest('/api/auth/signup', {
+    method: 'POST',
+    body: params,
+  });
+}
+
+export type SigninResult =
+  | { authenticated: true; csrfToken: string; user: ServerUserPayload }
+  | { mfaRequired: true; challengeToken: string; expiresAt: number };
+
+export async function signinOnServer(params: {
+  email: string;
+  password: string;
+}): Promise<SigninResult> {
+  return apiRequest('/api/auth/signin', {
+    method: 'POST',
+    body: params,
+  });
+}
+
+/** Second factor: exactly one of `code` (TOTP) or `recoveryCode`, against a challenge token. */
+export async function completeMfaChallengeOnServer(params: {
+  challengeToken: string;
+  code?: string;
+  recoveryCode?: string;
+}): Promise<{ authenticated: true; csrfToken: string; user: ServerUserPayload }> {
+  return apiRequest('/api/auth/mfa/challenge', {
+    method: 'POST',
+    body: params,
+  });
+}
+
+export async function signoutOnServer(): Promise<void> {
+  try {
+    await apiRequest('/api/auth/signout', { method: 'POST', body: {} });
+  } catch {
+    // Clearing local state still completes lock flow cleanly
+  }
+}
+
+export async function recoverChallengeOnServer(params: {
+  email: string;
+  recoveryVerifier: string;
+}): Promise<{ verified: true; accountEnvelope: string; vaultEnvelope: string }> {
+  return apiRequest('/api/auth/recover-offline', {
+    method: 'POST',
+    body: { ...params, stage: 'challenge' },
+  });
+}
+
+export async function recoverCommitOnServer(params: {
+  email: string;
+  recoveryVerifier: string;
+  newPassword: string;
+  accountEnvelope: string;
+  vaultEnvelope: string;
+}): Promise<{ authenticated: true; csrfToken: string; user: ServerUserPayload }> {
+  return apiRequest('/api/auth/recover-offline', {
+    method: 'POST',
+    body: { ...params, stage: 'commit' },
+  });
+}
+
+export async function requestResetLinkOnServer(email: string): Promise<{ ok: boolean }> {
+  return apiRequest('/api/auth/reset-request', {
+    method: 'POST',
+    body: { email },
+  });
+}
+
+export async function validateResetTokenOnServer(token: string): Promise<{
+  valid: boolean;
+  email: string;
+  expiresAt: number;
+  remainingSeconds: number;
+  accountEnvelope: string;
+  vaultEnvelope: string;
+}> {
+  return apiRequest(`/api/auth/reset-validate?token=${encodeURIComponent(token)}`);
+}
+
+export async function confirmResetOnServer(params: {
+  token: string;
+  newPassword: string;
+  recoveryVerifier: string;
+  accountEnvelope: string;
+  vaultEnvelope: string;
+}): Promise<{ authenticated: true; csrfToken: string; user: ServerUserPayload }> {
+  return apiRequest('/api/auth/reset-confirm', {
+    method: 'POST',
+    body: params,
+  });
+}
+
+export async function syncVaultOnServer(params: {
+  vaultEnvelope: string;
+  /** Upgraded account envelope (KDF re-wrap). Omitted for ordinary vault syncs. */
+  accountEnvelope?: string;
+}): Promise<{ ok: true; user: ServerUserPayload }> {
+  return apiRequest('/api/vault', {
+    method: 'PUT',
+    body: params,
+  });
+}
+
+export async function changePasswordOnServer(params: {
+  currentPassword: string;
+  newPassword: string;
+  accountEnvelope: string;
+  vaultEnvelope: string;
+}): Promise<{ ok: true; csrfToken: string }> {
+  return apiRequest('/api/auth/change-password', {
+    method: 'POST',
+    body: params,
+  });
+}
+
+export async function rotateRecoveryOnServer(params: {
+  currentPassword: string;
+  recoveryVerifier: string;
+  accountEnvelope: string;
+  vaultEnvelope: string;
+}): Promise<{ ok: true }> {
+  return apiRequest('/api/auth/rotate-recovery', {
+    method: 'POST',
+    body: params,
+  });
+}
+
+export async function deleteAccountOnServer(params: {
+  password: string;
+  confirmationText: string;
+}): Promise<{ ok: true; csrfToken: string }> {
+  return apiRequest('/api/account', {
+    method: 'DELETE',
+    body: params,
+  });
+}
+
+export async function fetchSecurityEvents(): Promise<SecurityEventsResponse> {
+  return apiRequest('/api/security/events');
+}
+
+export interface ActiveSessionInfo {
+  id: string;
+  ip: string;
+  user_agent: string;
+  created_at: number;
+  last_seen_at: number;
+  expires_at: number;
+  current: boolean;
+}
+
+export async function fetchSessionsOnServer(): Promise<{ sessions: ActiveSessionInfo[] }> {
+  return apiRequest('/api/auth/sessions');
+}
+
+export async function revokeSessionOnServer(sessionId: string): Promise<{ ok: true }> {
+  return apiRequest(`/api/auth/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' });
+}
+
+export async function signOutOtherDevicesOnServer(): Promise<{ revoked: number }> {
+  return apiRequest('/api/auth/sessions', { method: 'DELETE' });
+}
+
+export async function fetchMfaStatusOnServer(): Promise<{ enabled: boolean }> {
+  return apiRequest('/api/auth/mfa');
+}
+
+export async function mfaSetupOnServer(): Promise<{ secret: string; otpauthUri: string }> {
+  return apiRequest('/api/auth/mfa/setup', { method: 'POST', body: {} });
+}
+
+export async function mfaEnableOnServer(code: string): Promise<{ recoveryCodes: string[] }> {
+  return apiRequest('/api/auth/mfa/enable', { method: 'POST', body: { code } });
+}
+
+export async function mfaDisableOnServer(password: string): Promise<{ ok: true }> {
+  return apiRequest('/api/auth/mfa/disable', { method: 'POST', body: { password } });
+}
+
+export interface ExposureBreachProxyResponse {
+  configured: boolean;
+  findings: Array<{
+    id: string;
+    name: string;
+    title: string;
+    domain: string;
+    breach_date: string;
+    pwn_count: number;
+    data_classes: string[];
+    description: string;
+    is_verified: boolean;
+    source: 'hibp_api' | 'hibp_paste';
+  }>;
+}
+
+export async function fetchExposureBreachesOnServer(
+  email: string
+): Promise<ExposureBreachProxyResponse> {
+  return apiRequest(`/api/exposure/breaches?email=${encodeURIComponent(email.trim().toLowerCase())}`);
+}
