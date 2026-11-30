@@ -1,8 +1,8 @@
 /**
- * Sanitized offline fixtures for the 5-broker eval slice.
+ * Sanitized offline fixtures for the 15-broker eval slice.
  *
  * The eval serves these at the REAL broker hostnames via Playwright routing
- * (context.route), so the extension's production manifest — exactly 5 host
+ * (context.route), so the extension's production manifest — exactly 18 host
  * permissions, no eval-only twin — is what actually gets exercised. Fully
  * offline: routing fulfills before any DNS/TLS.
  *
@@ -16,13 +16,40 @@
  */
 import { SPECS } from '../specs.js';
 
+// Multi-host brokers map every host the flow can navigate to (search_url and
+// opt_out_url); the FIRST entry per broker is its canonical fixture host.
 export const HOST_TO_BROKER: Readonly<Record<string, string>> = Object.freeze({
   'www.peoplefinders.com': 'peoplefinders',
   'www.mylife.com': 'mylife',
   'www.beenverified.com': 'beenverified',
   'www.spokeo.com': 'spokeo',
   'www.whitepages.com': 'whitepages',
+  'www.intelius.com': 'intelius',
+  'www.peoplelooker.com': 'peoplelooker',
+  'www.fastpeoplesearch.com': 'fastpeoplesearch',
+  'www.truepeoplesearch.com': 'truepeoplesearch',
+  'www.ussearch.com': 'ussearch',
+  'www.google.com': 'google-results-about-you',
+  'myactivity.google.com': 'google-results-about-you',
+  'www.bing.com': 'microsoft-bing',
+  'search.yahoo.com': 'yahoo-search',
+  'm.privacy.yahoo.com': 'yahoo-search',
+  'www.facebook.com': 'facebook-off-facebook',
+  'accountscenter.facebook.com': 'facebook-off-facebook',
+  'www.instagram.com': 'instagram',
 });
+
+/**
+ * Canonical fixture host for a broker (its first mapping). Fixture links and
+ * the eval's profileUrl expectation both derive from this, because a spec id
+ * is not always the hostname label — google-results-about-you lives on
+ * www.google.com, microsoft-bing on www.bing.com.
+ */
+export function primaryHostFor(brokerId: string): string {
+  const host = Object.keys(HOST_TO_BROKER).find((h) => HOST_TO_BROKER[h] === brokerId);
+  if (!host) throw new Error(`no fixture host mapped for broker: ${brokerId}`);
+  return host;
+}
 
 const FIELD_LABELS: Record<string, string> = {
   first_name: 'First name',
@@ -147,7 +174,7 @@ document.addEventListener('submit', (e) => {
 
 /** HTML for a broker tab: mode decides scan results vs the opt-out page. */
 export function brokerPageHtml(brokerId: string, mode: 'scan' | 'opt_out'): string {
-  const host = Object.keys(HOST_TO_BROKER).find((h) => HOST_TO_BROKER[h] === brokerId)!;
+  const host = primaryHostFor(brokerId);
 
   if (mode === 'scan') {
     return pageShell(

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
+    addCustomBroker,
     changeLocalPassword,
     mutateBrokerState,
     rotateRecoveryKey,
@@ -13,7 +14,8 @@
   } from './lib/account-vault';
   import { bootstrapServerSession, signoutOnServer } from './lib/api-client';
   import { AUTOLOCK_CHANGED_EVENT, AUTOLOCK_NEVER_MIN, loadAutoLockMinutes } from './lib/auto-lock';
-  import { getBrokerSpec } from './lib/brokers';
+  import { BROKER_SPECS } from './lib/brokers';
+  import { listEffectiveSpecs } from './lib/custom-brokers';
   import { triggerBlobDownload } from './lib/evidence-helper';
   import { normalizeExposureState } from './lib/exposure';
   import { runPreFlight } from './lib/preflight';
@@ -22,6 +24,7 @@
   import { exportVaultZipBundle } from './lib/zip';
   import type {
     BrokerCategory,
+    BrokerSpec,
     LedgerVerificationResult,
     UserProfile,
   } from './types/ghostledger';
@@ -147,9 +150,22 @@
       session?.vault.profile?.first_name?.trim() && session?.vault.profile?.last_name?.trim()
     )
   );
-  const selectedSpec = $derived(getBrokerSpec(selectedBrokerId));
+  // Catalog specs plus this vault's own custom brokers. Every lookup below goes
+  // through this index, so a custom broker behaves exactly like a catalog one.
+  const effectiveSpecs = $derived(
+    session ? listEffectiveSpecs(session.vault) : BROKER_SPECS
+  );
+  const specIndex = $derived.by(() => {
+    const index: Record<string, BrokerSpec> = {};
+    for (const spec of effectiveSpecs) index[spec.id] = spec;
+    return index;
+  });
+  function getSpec(id: string): BrokerSpec | undefined {
+    return specIndex[id];
+  }
+  const selectedSpec = $derived(getSpec(selectedBrokerId));
   const selectedRecord = $derived(session ? session.vault.records[selectedBrokerId] : undefined);
-  const pauseSpec = $derived(pauseState ? getBrokerSpec(pauseState.brokerId) : undefined);
+  const pauseSpec = $derived(pauseState ? getSpec(pauseState.brokerId) : undefined);
   const pauseRecord = $derived(
     pauseState && session ? session.vault.records[pauseState.brokerId] : undefined
   );
@@ -236,13 +252,27 @@
     activeRoute = 'detail';
   }
 
+  /** Wave B entry point: validate + persist in the vault, then show what was added. */
+  async function handleAddCustomBroker(input: {
+    name: string;
+    opt_out_url: string;
+    jurisdiction: 'ccpa' | 'gdpr' | 'pdpa';
+    recheck_days: number;
+  }): Promise<void> {
+    if (!session) return;
+    const updated = await addCustomBroker(session, input);
+    session = updated;
+    const added = updated.vault.custom_brokers?.at(-1);
+    if (added) handleOpenBroker(added.id);
+  }
+
   function handleLaunchFlow(brokerId: string, mode: 'scan' | 'opt_out') {
     if (!session) return;
     // Manual launch: abandon any in-flight sweep so its advance logic cannot fire
     // against this unrelated flow.
     sweepQueue = [];
     sweepIndex = 0;
-    const spec = getBrokerSpec(brokerId);
+    const spec = getSpec(brokerId);
     const rec = session.vault.records[brokerId];
     if (!spec || !rec) return;
 
@@ -287,7 +317,7 @@
     // Queue was built preflight-ready, but re-run the gate: profile/record state may
     // have changed while earlier steps ran.
     if (session) {
-      const spec = getBrokerSpec(nextId);
+      const spec = getSpec(nextId);
       const rec = session.vault.records[nextId];
       const preflight = spec && rec
         ? runPreFlight({
@@ -323,7 +353,7 @@
   ) {
     if (!session || !pauseState) return;
     const rec = session.vault.records[pauseState.brokerId];
-    const spec = getBrokerSpec(pauseState.brokerId);
+    const spec = getSpec(pauseState.brokerId);
     if (!rec || !spec) return;
 
     const isConfirmedRecheck = rec.state === 'confirmed_removed';
@@ -362,7 +392,7 @@
     evidence: { fileName: string; mimeType: string; dataUrl: string }
   ) {
     if (!session || !pauseState) return;
-    const spec = getBrokerSpec(pauseState.brokerId);
+    const spec = getSpec(pauseState.brokerId);
     if (!spec) return;
 
     const updated = await mutateBrokerState(session, {
@@ -393,7 +423,7 @@
       sweepIndex = 0;
       return;
     }
-    const spec = getBrokerSpec(pauseState.brokerId);
+    const spec = getSpec(pauseState.brokerId);
     const updated = await mutateBrokerState(session, {
       brokerId: pauseState.brokerId,
       targetState: null,
@@ -413,7 +443,7 @@
     dataUrl: string;
   }) {
     if (!session) return;
-    const spec = getBrokerSpec(selectedBrokerId);
+    const spec = getSpec(selectedBrokerId);
     const updated = await mutateBrokerState(session, {
       brokerId: selectedBrokerId,
       targetState: null,
@@ -432,7 +462,7 @@
 
   async function handleConfirmRemoved() {
     if (!session) return;
-    const spec = getBrokerSpec(selectedBrokerId);
+    const spec = getSpec(selectedBrokerId);
     const updated = await mutateBrokerState(session, {
       brokerId: selectedBrokerId,
       targetState: 'confirmed_removed',
@@ -443,7 +473,7 @@
 
   async function handleSimulateOverdue() {
     if (!session) return;
-    const spec = getBrokerSpec(selectedBrokerId);
+    const spec = getSpec(selectedBrokerId);
     const pastDue = Date.now() - 2 * 24 * 60 * 60 * 1000;
     const updated = await mutateBrokerState(session, {
       brokerId: selectedBrokerId,
@@ -521,6 +551,7 @@
       {#if activeRoute === 'dashboard'}
         <DashboardView
           records={session.vault.records}
+          specs={effectiveSpecs}
           profile={session.vault.profile}
           {hasProfile}
           breachFindings={normalizeExposureState(session.vault.exposure).findings}
@@ -545,6 +576,7 @@
           onOpenLauncher={() => {
             launcherOpen = true;
           }}
+          onAddCustomBroker={handleAddCustomBroker}
         />
       {:else if activeRoute === 'exposure'}
         <ExposureView
@@ -629,7 +661,7 @@
               total: sweepQueue.length,
               nextName:
                 sweepIndex + 1 < sweepQueue.length
-                  ? (getBrokerSpec(sweepQueue[sweepIndex + 1])?.name ?? null)
+                  ? (getSpec(sweepQueue[sweepIndex + 1])?.name ?? null)
                   : null,
             }
           : null}

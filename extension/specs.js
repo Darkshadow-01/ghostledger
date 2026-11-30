@@ -1,4 +1,4 @@
-// The 5-broker assisted slice: URLs, required fields and human gates mirror
+// The 15-broker assisted slice: URLs, required fields and human gates mirror
 // BROKER_SPECS (guards.test.ts asserts the two never drift) and flows target
 // the sanitized offline fixtures. BROKER_SPECS itself is not forked — this file
 // is a subset selection keyed by catalog id.
@@ -45,6 +45,31 @@ const submitAndConfirm = [
   { op: 'click', selector: '#of-submit' },
   { op: 'wait_for', selector: '#confirmation' },
   { op: 'capture_screenshot', label: 'after' },
+];
+
+/**
+ * Standard portal: the form is already on the page, so the human gates bracket
+ * the submit. `captcha`/`email` mirror the catalog's requires_* flags — the
+ * drift suite fails if either pause is present without its flag or vice versa.
+ */
+const standardOptOut = ({ fields, captcha = false, email = false }) => [
+  { op: 'wait_for', selector: '#optout-form' },
+  ...fill(fields),
+  ...(captcha ? [captchaPause, { op: 'wait_for', selector: '#captcha-solved' }] : []),
+  reviewPause,
+  ...submitAndConfirm,
+  ...(email ? [emailPause, { op: 'wait_for', selector: '#email-confirmed' }] : []),
+];
+
+/** captcha_gate: the human step is FIRST — the flow structurally cannot reach
+ * the form before the gate is cleared (same shape as whitepages below). */
+const gateFirstOptOut = ({ fields }) => [
+  { op: 'wait_for', selector: '#captcha-widget' },
+  captchaPause,
+  { op: 'wait_for', selector: '#captcha-solved' },
+  { op: 'wait_for', selector: '#optout-form' },
+  ...fill(fields),
+  ...submitAndConfirm,
 ];
 
 export const SPECS = {
@@ -136,6 +161,117 @@ export const SPECS = {
         ...fill(['city', 'state']),
         ...submitAndConfirm,
       ],
+    },
+  },
+  intelius: {
+    name: 'Intelius',
+    searchUrl: 'https://www.intelius.com/opt-out',
+    optOutUrl: 'https://www.intelius.com/opt-out',
+    requiredFields: ['first_name', 'last_name', 'email', 'state'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'email', 'state'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  peoplelooker: {
+    name: 'PeopleLooker',
+    searchUrl: 'https://www.peoplelooker.com/opt-out/',
+    optOutUrl: 'https://www.peoplelooker.com/opt-out/',
+    requiredFields: ['first_name', 'last_name', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'email'],
+        email: true,
+      }),
+    },
+  },
+  fastpeoplesearch: {
+    name: 'FastPeopleSearch',
+    searchUrl: 'https://www.fastpeoplesearch.com/removal',
+    optOutUrl: 'https://www.fastpeoplesearch.com/optout',
+    requiredFields: ['email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({ fields: ['email'], captcha: true, email: true }),
+    },
+  },
+  truepeoplesearch: {
+    name: 'TruePeopleSearch',
+    searchUrl: 'https://www.truepeoplesearch.com/removal',
+    optOutUrl: 'https://www.truepeoplesearch.com/removal',
+    requiredFields: ['email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: gateFirstOptOut({ fields: ['email'] }),
+    },
+  },
+  ussearch: {
+    name: 'USSearch',
+    searchUrl: 'https://www.ussearch.com/opt-out',
+    optOutUrl: 'https://www.ussearch.com/opt-out',
+    requiredFields: ['first_name', 'last_name', 'email', 'state'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'email', 'state'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'google-results-about-you': {
+    name: 'Google ("Results about you")',
+    searchUrl: 'https://www.google.com/search',
+    optOutUrl: 'https://myactivity.google.com/results-about-you',
+    requiredFields: ['first_name', 'last_name', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({ fields: ['first_name', 'last_name', 'email'] }),
+    },
+  },
+  'microsoft-bing': {
+    name: 'Microsoft Bing',
+    searchUrl: 'https://www.bing.com/search',
+    optOutUrl: 'https://www.bing.com/webmasters/suppresscontent',
+    requiredFields: ['email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({ fields: ['email'], email: true }),
+    },
+  },
+  'yahoo-search': {
+    name: 'Yahoo Search',
+    searchUrl: 'https://search.yahoo.com/',
+    optOutUrl: 'https://m.privacy.yahoo.com/',
+    requiredFields: ['email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({ fields: ['email'], email: true }),
+    },
+  },
+  'facebook-off-facebook': {
+    name: 'Facebook ("Off-Facebook activity")',
+    searchUrl: 'https://www.facebook.com/',
+    optOutUrl: 'https://accountscenter.facebook.com/',
+    requiredFields: ['email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({ fields: ['email'] }),
+    },
+  },
+  instagram: {
+    name: 'Instagram',
+    searchUrl: 'https://www.instagram.com/',
+    optOutUrl: 'https://www.instagram.com/accounts/remove/request/permanent/',
+    requiredFields: ['email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({ fields: ['email'] }),
     },
   },
 };

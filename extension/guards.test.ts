@@ -2,7 +2,7 @@
  * Extension guard tests — the static half of the Stage 2 gate.
  *
  * Covers the construction-time flow safety gate (flow-core), the hand-rolled
- * bridge guards (guards), the 5-broker slice's URL drift against BROKER_SPECS,
+ * bridge guards (guards), the 15-broker slice's URL drift against BROKER_SPECS,
  * and the manifest's permission surface. Runs under `npm test`.
  *
  * Run: npm test   (the test glob includes the extension test files)
@@ -56,7 +56,7 @@ describe('flow-core: the op vocabulary has no solve operation', () => {
 });
 
 describe('flow-core: construction gate', () => {
-  it('accepts every shipped flow in the 5-broker slice (5 brokers x 2 modes)', () => {
+  it('accepts every shipped flow in the 15-broker slice (15 brokers x 2 modes)', () => {
     assert.equal(FLOW_MODES.length, 2);
     let checked = 0;
     for (const id of SPEC_KEYS) {
@@ -306,11 +306,27 @@ describe('specs: URLs and gates never drift from BROKER_SPECS', () => {
     }
   });
 
-  it('the slice is exactly 5 brokers', () => {
-    assert.equal(SPEC_KEYS.length, 5);
+  it('the slice is exactly 15 brokers', () => {
+    assert.equal(SPEC_KEYS.length, 15);
     assert.deepEqual(
       [...SPEC_KEYS].sort(),
-      ['beenverified', 'mylife', 'peoplefinders', 'spokeo', 'whitepages']
+      [
+        'beenverified',
+        'facebook-off-facebook',
+        'fastpeoplesearch',
+        'google-results-about-you',
+        'instagram',
+        'intelius',
+        'microsoft-bing',
+        'mylife',
+        'peoplefinders',
+        'peoplelooker',
+        'spokeo',
+        'truepeoplesearch',
+        'ussearch',
+        'whitepages',
+        'yahoo-search',
+      ]
     );
   });
 });
@@ -325,11 +341,34 @@ describe('manifest: the whole permission surface', () => {
     assert.ok(!JSON.stringify(manifest.permissions).includes('storage'), 'no storage permission');
   });
 
-  it('host permissions are exactly the 5 slice brokers, no <all_urls>', () => {
+  it('host permissions are exactly the 18 slice hosts, no <all_urls>', () => {
     const hosts = manifest.host_permissions as string[];
-    assert.equal(hosts.length, 5);
+    // Exact set, not a prefix regex: a broadened or extra host must fail here.
+    const expected = [
+      'https://accountscenter.facebook.com/*',
+      'https://myactivity.google.com/*',
+      'https://m.privacy.yahoo.com/*',
+      'https://search.yahoo.com/*',
+      'https://www.beenverified.com/*',
+      'https://www.bing.com/*',
+      'https://www.facebook.com/*',
+      'https://www.fastpeoplesearch.com/*',
+      'https://www.google.com/*',
+      'https://www.instagram.com/*',
+      'https://www.intelius.com/*',
+      'https://www.mylife.com/*',
+      'https://www.peoplefinders.com/*',
+      'https://www.peoplelooker.com/*',
+      'https://www.spokeo.com/*',
+      'https://www.truepeoplesearch.com/*',
+      'https://www.ussearch.com/*',
+      'https://www.whitepages.com/*',
+    ];
+    assert.equal(hosts.length, 18);
+    // sorted on both sides: this is a set assertion, not an ordering one
+    assert.deepEqual([...hosts].sort(), [...expected].sort());
     assert.ok(!hosts.some((h) => h.includes('<all_urls>') || h === '<all_urls>'));
-    for (const host of hosts) assert.match(host, /^https:\/\/www\.(peoplefinders|mylife|beenverified|spokeo|whitepages)\.com\/\*$/);
+    assert.ok(hosts.every((h) => h.startsWith('https://')), 'every host must be https-scoped');
     assert.ok(!JSON.stringify(manifest).includes('webRequest'));
     assert.ok(!JSON.stringify(manifest).includes('"tabs"'));
   });
@@ -347,5 +386,35 @@ describe('manifest: the whole permission surface', () => {
   it('declares a module service worker and no static content scripts', () => {
     assert.deepEqual(manifest.background, { service_worker: 'background.js', type: 'module' });
     assert.ok(!('content_scripts' in manifest), 'injection must be on-demand only');
+  });
+});
+
+describe('custom brokers never widen the extension surface (Stage 2.5 Wave B)', () => {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(root, 'extension/manifest.json'), 'utf8')
+  ) as Record<string, unknown>;
+
+  it('no spec key is a custom-broker id', () => {
+    for (const id of SPEC_KEYS) {
+      assert.equal(id.startsWith('custom-'), false, `${id} must not be a custom id`);
+    }
+  });
+
+  it('the bridge rejects a custom-broker run request outright', () => {
+    assert.equal(
+      validateRun(
+        { v: PROTOCOL_VERSION, type: 'run', brokerId: 'custom-acme-removal', mode: 'scan', fields: {} },
+        SPEC_KEYS
+      ),
+      null,
+      'custom ids are vault-local and must never reach the extension'
+    );
+  });
+
+  it('the manifest grants no host for a custom broker', () => {
+    const hosts = manifest.host_permissions as string[];
+    assert.equal(hosts.length, 18);
+    assert.equal(hosts.some((h) => h.includes('custom')), false);
+    assert.equal(JSON.stringify(manifest).includes('<all_urls>'), false);
   });
 });

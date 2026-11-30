@@ -12,7 +12,20 @@
     "https://www.mylife.com/*",
     "https://www.beenverified.com/*",
     "https://www.spokeo.com/*",
-    "https://www.whitepages.com/*"
+    "https://www.whitepages.com/*",
+    "https://www.intelius.com/*",
+    "https://www.peoplelooker.com/*",
+    "https://www.fastpeoplesearch.com/*",
+    "https://www.truepeoplesearch.com/*",
+    "https://www.ussearch.com/*",
+    "https://www.google.com/*",
+    "https://myactivity.google.com/*",
+    "https://www.bing.com/*",
+    "https://search.yahoo.com/*",
+    "https://m.privacy.yahoo.com/*",
+    "https://www.facebook.com/*",
+    "https://accountscenter.facebook.com/*",
+    "https://www.instagram.com/*"
   ],
   "externally_connectable": {
     "matches": [

@@ -63,7 +63,13 @@
     onSimulateOverdueForPreview: () => Promise<void>;
   } = $props();
 
-  let jurisdiction = $state<Jurisdiction>('ccpa');
+  // Custom brokers carry their stored jurisdiction; catalog specs keep the tabs'
+  // CCPA default. The pick is keyed by broker id so a vault update (which rebuilds
+  // the spec object) cannot silently reset a jurisdiction the user chose here.
+  let jurisdictionPick = $state<{ id: string; value: Jurisdiction } | null>(null);
+  const jurisdiction = $derived<Jurisdiction>(
+    jurisdictionPick?.id === spec.id ? jurisdictionPick.value : (spec.jurisdiction ?? 'ccpa')
+  );
   let copiedNotice = $state(false);
   let actionError = $state<string | null>(null);
   let actionSuccess = $state<string | null>(null);
@@ -532,7 +538,7 @@
           type="button"
           aria-selected={active}
           onclick={() => {
-            jurisdiction = tab.id;
+            jurisdictionPick = { id: spec.id, value: tab.id };
           }}
           class="min-h-[34px] rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 {active
             ? 'bg-[var(--bg-subtle)] text-[var(--text-primary)]'

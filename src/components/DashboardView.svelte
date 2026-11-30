@@ -9,6 +9,7 @@
     ClipboardCheck,
     Clock,
     Command,
+    Plus,
     Search,
     ShieldAlert,
   } from 'lucide-svelte';
@@ -20,7 +21,7 @@
     LedgerVerificationResult,
     UserProfile,
   } from '../types/ghostledger';
-  import { BROKER_SPECS, CATEGORY_LABELS } from '../lib/brokers';
+  import { CATEGORY_LABELS } from '../lib/brokers';
   import { runBatchPreFlight, type BatchPreflightSummary } from '../lib/preflight';
   import { isRecheckDue } from '../lib/state-machine';
   import { computeRiskScore, RISK_BANDS, RISK_FORMULA, RISK_HONESTY_NOTE } from '../lib/risk-score';
@@ -42,6 +43,7 @@
 
   let {
     records,
+    specs,
     profile,
     hasProfile,
     breachFindings,
@@ -56,8 +58,10 @@
     onGoToProfile,
     onGoToLedger,
     onOpenLauncher,
+    onAddCustomBroker,
   }: {
     records: Record<string, BrokerRecord>;
+    specs: BrokerSpec[];
     profile: UserProfile | null;
     hasProfile: boolean;
     breachFindings: BreachFinding[];
@@ -72,6 +76,12 @@
     onGoToProfile: () => void;
     onGoToLedger: () => void;
     onOpenLauncher: () => void;
+    onAddCustomBroker: (input: {
+      name: string;
+      opt_out_url: string;
+      jurisdiction: 'ccpa' | 'gdpr' | 'pdpa';
+      recheck_days: number;
+    }) => Promise<void>;
   } = $props();
 
   let categoryFilter = $state<CategoryFilter>('all');
@@ -82,6 +92,35 @@
   // Pending-inspection specs are noise by default; every count below derives from the
   // same visible base list so the numbers can never disagree.
   let showPending = $state(false);
+  // Add-a-broker form: hidden until asked for, validated by the vault layer.
+  let customOpen = $state(false);
+  let customName = $state('');
+  let customUrl = $state('');
+  let customJurisdiction = $state<'ccpa' | 'gdpr' | 'pdpa'>('ccpa');
+  let customRecheck = $state(90);
+  let customError = $state<string | null>(null);
+  let customBusy = $state(false);
+
+  async function handleAddCustomBroker() {
+    customError = null;
+    customBusy = true;
+    try {
+      await onAddCustomBroker({
+        name: customName,
+        opt_out_url: customUrl,
+        jurisdiction: customJurisdiction,
+        recheck_days: Number(customRecheck),
+      });
+      customName = '';
+      customUrl = '';
+      customRecheck = 90;
+      customOpen = false;
+    } catch (err) {
+      customError = err instanceof Error ? err.message : String(err);
+    } finally {
+      customBusy = false;
+    }
+  }
 
   $effect(() => {
     categoryFilter = selectedCategory;
@@ -107,10 +146,18 @@
     return Date.now();
   });
 
-  // Single visible base list: verified specs only unless the user asks for the noise.
-  const pendingTotal = BROKER_SPECS.filter((s) => s.spec_status !== 'verified').length;
+  // Single visible base list: verified + the user's own brokers by default, with
+  // pending-inspection noise hidden. `pendingTotal` counts pending only — a
+  // 'custom' spec is never "unverified", so it must not inflate the toggle.
+  const pendingTotal = $derived(
+    specs.filter((s) => s.spec_status === 'pending_inspection').length
+  );
   const visibleSpecs = $derived(
-    showPending ? BROKER_SPECS : BROKER_SPECS.filter((s) => s.spec_status === 'verified')
+    showPending
+      ? specs
+      : specs.filter(
+          (s) => s.spec_status === 'verified' || s.spec_status === 'custom'
+        )
   );
 
   const risk = $derived(computeRiskScore({ records, findings: breachFindings, now }));
@@ -127,6 +174,7 @@
     const confirmed = all.filter((r) => r.state === 'confirmed_removed').length;
     const notFound = all.filter((r) => r.state === 'not_found').length;
     const verifiedCount = visibleSpecs.filter((s) => s.spec_status === 'verified').length;
+    const customCount = visibleSpecs.filter((s) => s.spec_status === 'custom').length;
     return {
       total: visibleSpecs.length,
       due,
@@ -135,6 +183,7 @@
       confirmed,
       notFound,
       verifiedCount,
+      customCount,
       // What the toggle would reveal: pending specs exist whether or not they are shown.
       pendingCount: pendingTotal,
     };
@@ -265,10 +314,13 @@
       <p class="mt-1 text-sm text-[var(--text-secondary)]">
         {#if showPending}
           {stats.total} tracked brokers &amp; platforms ({stats.verifiedCount} verified specs · {stats.pendingCount}
-          pending inspection) · identity stored only in your encrypted vault (zero server-side PII)
+          pending inspection{stats.customCount ? ` · ${stats.customCount} custom` : ''}) · identity
+          stored only in your encrypted vault (zero server-side PII)
         {:else}
-          {stats.verifiedCount} verified brokers &amp; platforms · identity stored only in your
-          encrypted vault (zero server-side PII)
+          {stats.verifiedCount} verified{stats.customCount
+            ? ` + ${stats.customCount} custom`
+            : ''} brokers &amp; platforms · identity stored only in your encrypted vault
+          (zero server-side PII)
         {/if}
       </p>
     </div>
@@ -483,8 +535,105 @@
           <Command class="w-3.5 h-3.5" aria-hidden="true" />
           <kbd class="font-mono-tabular text-[11px]">⌘K</kbd>
         </button>
+
+        <button
+          type="button"
+          onclick={() => {
+            customOpen = !customOpen;
+            customError = null;
+          }}
+          aria-expanded={customOpen}
+          class="surface-card inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0 active:scale-[0.97]"
+        >
+          <Plus class="w-3.5 h-3.5 text-[var(--accent-blue)]" aria-hidden="true" />
+          <span>Add custom broker</span>
+        </button>
       </div>
     </div>
+
+    {#if customOpen}
+      <form
+        class="surface-card rounded-lg p-4"
+        onsubmit={(e) => {
+          e.preventDefault();
+          void handleAddCustomBroker();
+        }}
+      >
+        <h2 class="text-sm font-semibold text-[var(--text-primary)]">Add a custom broker</h2>
+        <p class="mt-1 text-xs text-[var(--text-muted)]">
+          Stored only inside your encrypted vault — never sent to the server, never shared with the
+          extension. Opt-outs stay manual, with SHA-256 evidence.
+        </p>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label class="block text-xs text-[var(--text-secondary)]">
+            Broker name
+            <input
+              bind:value={customName}
+              required
+              maxlength="80"
+              placeholder="Acme Removal"
+              class="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)]"
+            />
+          </label>
+          <label class="block text-xs text-[var(--text-secondary)] sm:col-span-2">
+            Opt-out URL (https only)
+            <input
+              bind:value={customUrl}
+              required
+              type="url"
+              inputmode="url"
+              placeholder="https://example.com/opt-out"
+              class="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)]"
+            />
+          </label>
+          <label class="block text-xs text-[var(--text-secondary)]">
+            Jurisdiction
+            <select
+              bind:value={customJurisdiction}
+              class="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)]"
+            >
+              <option value="ccpa">CCPA (California)</option>
+              <option value="gdpr">GDPR (EU / UK)</option>
+              <option value="pdpa">PDPA (Singapore)</option>
+            </select>
+          </label>
+          <label class="block text-xs text-[var(--text-secondary)]">
+            Recheck every (days)
+            <input
+              bind:value={customRecheck}
+              required
+              type="number"
+              min="1"
+              max="365"
+              step="1"
+              class="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)]"
+            />
+          </label>
+        </div>
+        {#if customError}
+          <p class="mt-3 text-xs text-[var(--error-text)]" role="alert">{customError}</p>
+        {/if}
+        <div class="mt-3 flex items-center gap-2">
+          <button
+            type="submit"
+            disabled={customBusy}
+            class="inline-flex min-h-[36px] items-center rounded-md bg-[var(--accent-blue)] px-4 py-2 text-xs font-medium text-white transition-opacity disabled:opacity-50"
+          >
+            {customBusy ? 'Adding…' : 'Add broker'}
+          </button>
+          <button
+            type="button"
+            onclick={() => {
+              customOpen = false;
+              customError = null;
+            }}
+            class="inline-flex min-h-[36px] items-center rounded-md border border-[var(--border)] px-4 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    {/if}
 
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div

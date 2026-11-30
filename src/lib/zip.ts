@@ -189,6 +189,10 @@ export function exportVaultZipBundle(vault: VaultData, account: AccountRecord): 
       recheck_due: r.recheck_due,
       last_checked_at: r.last_checked_at,
     })),
+    // Definitions ride along with the records, or the archive would restore
+    // custom-broker records whose broker no longer exists. Absent key (legacy
+    // vault) exports as an empty list.
+    custom_brokers: vault.custom_brokers ?? [],
     evidence: evidenceMeta,
     audit_log: vault.audit_log,
   };

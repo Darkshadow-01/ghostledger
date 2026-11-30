@@ -4,12 +4,12 @@
  * What it proves:
  *   1. the extension loads unpacked with the manifest `key` -> stable EXT_ID,
  *   2. the bridge accepts only pinned-origin, schema-valid messages,
- *   3. every slice flow (5 brokers x scan/opt_out) runs end to end,
+ *   3. every slice flow (15 brokers x scan/opt_out) runs end to end,
  *   4. pause_for_human stops the flow and NOTHING is submitted before resume,
  *   5. viewport captures come back as real PNG data URLs.
  *
  * Fixtures are served at the real broker hostnames via Playwright routing, so
- * the production manifest's 5 host_permissions are what get exercised. No live
+ * the production manifest's 18 host_permissions are what get exercised. No live
  * network, no CAPTCHA solving — the "human" clicks the fixture's stand-in.
  *
  * Run: npx tsx extension/evals/eval-browser.ts    (or npm run eval:extension)
@@ -25,7 +25,7 @@ import { chromium, type BrowserContext } from 'playwright';
 
 import { SPECS } from '../specs.js';
 import { validateBridgeResponse } from '../guards.js';
-import { brokerPageHtml, bootstrapHtml, HOST_TO_BROKER } from './fixtures.js';
+import { brokerPageHtml, bootstrapHtml, HOST_TO_BROKER, primaryHostFor } from './fixtures.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const EXT_PATH = path.join(root, 'extension');
@@ -56,7 +56,7 @@ let active: { brokerId: string; mode: 'scan' | 'opt_out' } | null = null;
 type FixtureServer = { port: number; close: () => void };
 
 /**
- * Local HTTPS server standing in for the 5 broker hosts.
+ * Local HTTPS server standing in for the 15 broker hosts' 18 hostnames.
  *
  * Why not only Playwright routing: a tab the EXTENSION creates starts its main
  * frame navigation before Playwright attaches its interceptor to that target,
@@ -399,7 +399,9 @@ async function runOne(
 
   if (mode === 'scan') {
     assert.equal(data.found, true, 'fixture scan must find the listing');
-    assert.equal(data.profileUrl, `https://www.${brokerId}.com/p/jane-doe-42`);
+    // derived from the fixture's own link target: a spec id is not always the
+    // hostname label (google-results-about-you -> www.google.com).
+    assert.equal(data.profileUrl, `https://${primaryHostFor(brokerId)}/p/jane-doe-42`);
   } else {
     assert.equal(data.found, false, 'opt_out flows do not extract');
   }

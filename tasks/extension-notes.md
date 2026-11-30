@@ -1,4 +1,4 @@
-# GhostLedger MV3 Extension — Stage 2 Notes (W4)
+# GhostLedger MV3 Extension — Stage 2 Notes (W4, extended by Stage 2.5)
 
 Companion to `plan-stage2-extension.md` (source of truth for scope). This note records the
 *why* behind the shipped surface and the one check a machine cannot perform.
@@ -10,7 +10,7 @@ Companion to `plan-stage2-extension.md` (source of truth for scope). This note r
 | `activeTab` | The only way to read/inject the broker tab the human is looking at, granted per-tab by a real gesture | `<all_urls>` — would make capture readable on every site the user visits; rejected even though it would make screenshots fully automatable |
 | `scripting` | `chrome.scripting.executeScript` injects `content.js` on demand into the active broker tab | persistent content scripts on any host — none are declared; injection happens only during a run |
 | `action` | Toolbar icon. **No popup** — the icon exists so a real click can grant `activeTab` for `captureVisibleTab` (Chrome grants it only from a UI gesture: action / context-menu / command / omnibox) | `tabs`, `webRequest`, `notifications` — no flow needs them |
-| `host_permissions` (exactly 5) | The 5-broker slice (`peoplefinders`, `mylife`, `beenverified`, `spokeo`, `whitepages`) — host-matched injection/requests during a run | any 6th broker, wildcard hosts, `<all_urls>` |
+| `host_permissions` (exactly 18) | The 15-broker slice — `peoplefinders`, `mylife`, `beenverified`, `spokeo`, `whitepages`, `intelius`, `peoplelooker`, `fastpeoplesearch`, `truepeoplesearch`, `ussearch`, `google-results-about-you`, `microsoft-bing`, `yahoo-search`, `facebook-off-facebook`, `instagram` — host-matched injection/requests during a run. Multi-host brokers (`google-results-about-you`, `yahoo-search`, `facebook-off-facebook`) carry a host per navigable origin (`search_url` + `opt_out_url`) | any 16th broker, wildcard hosts, `<all_urls>`. The exact set is asserted in `extension/guards.test.ts` (a broadened or extra host fails the suite) |
 | `externally_connectable.matches` | Origin-pins the SPA bridge to `http://localhost/*` + `http://127.0.0.1/*`; `background.js` re-checks `sender.origin` on every message | wildcard matches — when the SPA leaves localhost, its production origin must be added explicitly |
 | `key` | Pins the extension ID to `cipchfieoicnnnigeibbdpppgjenlilo` so the SPA hardcodes one constant instead of asking the user to paste an ID | user-pasted IDs (worse local-first UX) |
 | — | — | **`storage`**: zero-persistence is enforced by the manifest itself — nothing in `extension/` may reference `chrome.storage.*` (grep-enforced in tests/scan). Profile fields travel memory-only into a single run and die with it. |
@@ -45,7 +45,7 @@ SPA are the only things it ever talks to in dev/eval.
   escape to the live site (observed once as a real Cloudflare challenge). Evals therefore run a
   local HTTPS fixture server and pass
   `--host-resolver-rules=MAP <broker> 127.0.0.1:<port>` + `--ignore-certificate-errors` —
-  genuinely offline, and the production 5-host manifest is what gets exercised.
+  genuinely offline, and the production 18-host manifest is what gets exercised.
 - Playwright stays a **devDependency**; zero new runtime dependencies were added (plan rule).
 
 ## 4. The one manual check (cannot be automated)
@@ -65,7 +65,7 @@ capture grant path end-to-end:
    instead of the *"attach proof below"* upload fallback. Both outcomes are valid; only the
    first proves the grant path.
 
-Everything else in that flow is machine-verified: `npm run eval:extension` (15 checks, 10 flows,
+Everything else in that flow is machine-verified: `npm run eval:extension` (35 checks, 30 flows,
 real extension, offline fixtures) and `npx tsx tasks/e2e-stage2-extension.ts` (SPA + extension +
 fixtures + state transition + hash-chained ledger, 7 steps).
 

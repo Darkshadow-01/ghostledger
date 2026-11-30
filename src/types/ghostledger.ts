@@ -24,7 +24,7 @@ export type BrokerCategory =
   | 'social_platform'
   | 'search_engine';
 
-export type SpecVerificationStatus = 'verified' | 'pending_inspection';
+export type SpecVerificationStatus = 'verified' | 'pending_inspection' | 'custom';
 
 export type Jurisdiction = 'ccpa' | 'gdpr' | 'pdpa';
 
@@ -43,6 +43,27 @@ export interface BrokerSpec {
   requires_email_verification: boolean;
   required_fields: Array<keyof ProfileFieldValues>;
   notes: string;
+  /** Set only on user-defined brokers (`spec_status: 'custom'`); catalog specs omit it. */
+  jurisdiction?: Jurisdiction;
+}
+
+/**
+ * A user-defined broker. Lives exclusively inside the client-side-encrypted
+ * vault (`VaultData.custom_brokers`) — never serialized to the server in
+ * plaintext, never advertised to the extension.
+ */
+export interface CustomBroker {
+  /** 'custom-<slug>', unique against both the catalog and other custom brokers. */
+  id: string;
+  name: string;
+  /** Hostname of `opt_out_url`, for display and dossier rendering. */
+  domain: string;
+  /** https-only, validated by `sanitizeCustomBrokerUrl`. */
+  opt_out_url: string;
+  jurisdiction: Jurisdiction;
+  /** Integer 1..365. */
+  recheck_days: number;
+  created_at: number;
 }
 
 export interface ProfileFieldValues {
@@ -100,7 +121,8 @@ export type AuditAction =
   | 'recovery_rotated'
   | 'password_changed'
   | 'exposure_updated'
-  | 'exposure_suppressed';
+  | 'exposure_suppressed'
+  | 'custom_broker_added';
 
 export interface AuditEntry {
   seq: number;
@@ -149,6 +171,8 @@ export interface VaultData {
   records: Record<string, BrokerRecord>;
   audit_log: AuditEntry[];
   exposure?: VaultExposureState;
+  /** Optional so vaults written before Stage 2.5 still parse unchanged. */
+  custom_brokers?: CustomBroker[];
 }
 
 export interface AccountRecord {

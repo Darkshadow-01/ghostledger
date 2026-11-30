@@ -3,7 +3,9 @@ import type {
   AuditAction,
   AuditEntry,
   BrokerRecord,
+  CustomBroker,
   EvidenceItem,
+  Jurisdiction,
   LedgerVerificationResult,
   RecordState,
   ServerUserPayload,
@@ -24,7 +26,8 @@ import {
   signupOnServer,
   syncVaultOnServer,
 } from './api-client';
-import { BROKER_SPECS, getBrokerSpec } from './brokers';
+import { BROKER_SPECS } from './brokers';
+import { nextCustomBrokerId, resolveSpec, validateCustomBrokerInput } from './custom-brokers';
 import {
   PBKDF2_ITERATIONS,
   dataUrlSha256Hex,
@@ -803,7 +806,9 @@ export async function mutateBrokerState(
   }
 ): Promise<UnlockedSession> {
   const existing = session.vault.records[params.brokerId];
-  const spec = getBrokerSpec(params.brokerId);
+  // Catalog first, then the vault's own custom brokers: every state transition
+  // and evidence path resolves through here, so one fix covers them all.
+  const spec = resolveSpec(session.vault, params.brokerId);
   if (!existing || !spec) {
     throw new Error(`Unknown broker: ${params.brokerId}`);
   }
@@ -900,6 +905,74 @@ export async function mutateBrokerState(
     from_state: fromState,
     to_state: finalState,
     summary: params.auditSummary,
+    timestamp: now,
+  });
+  nextVault.audit_log = [...nextVault.audit_log, auditEntry];
+
+  const vaultEnvelope = await serializeVaultEnvelope(session.vaultKey, nextVault);
+  await syncVaultOnServer({ vaultEnvelope });
+
+  return { ...session, vault: nextVault };
+}
+
+/**
+ * Adds a user-defined broker: definition + seeded record + hash-chained audit
+ * entry, persisted through the same encrypted envelope as every other mutation.
+ * The audit summary carries the broker name only — no profile PII enters the
+ * ledger, and the definition itself never leaves the client in plaintext.
+ */
+export async function addCustomBroker(
+  session: UnlockedSession,
+  params: {
+    name: string;
+    opt_out_url: string;
+    jurisdiction: Jurisdiction;
+    recheck_days: number;
+    now?: number;
+  }
+): Promise<UnlockedSession> {
+  const validated = validateCustomBrokerInput(params);
+  const existing = session.vault.custom_brokers ?? [];
+  if (existing.some((cb) => cb.domain === validated.domain)) {
+    throw new Error(`A custom broker for ${validated.domain} already exists.`);
+  }
+
+  const now = params.now ?? Date.now();
+  const broker: CustomBroker = {
+    id: nextCustomBrokerId(session.vault, validated.name),
+    name: validated.name,
+    domain: validated.domain,
+    opt_out_url: validated.opt_out_url,
+    jurisdiction: validated.jurisdiction,
+    recheck_days: validated.recheck_days,
+    created_at: now,
+  };
+
+  const nextVault: VaultData = {
+    ...session.vault,
+    custom_brokers: [...existing, broker],
+    records: {
+      ...session.vault.records,
+      [broker.id]: {
+        broker_id: broker.id,
+        state: 'not_scanned',
+        profile_url: '',
+        submitted_at: null,
+        confirmed_at: null,
+        recheck_due: null,
+        last_checked_at: null,
+        updated_at: now,
+        evidence: [],
+      },
+    },
+  };
+
+  const auditEntry = await appendAuditEntry(nextVault, {
+    action: 'custom_broker_added',
+    broker_id: broker.id,
+    from_state: null,
+    to_state: null,
+    summary: broker.name,
     timestamp: now,
   });
   nextVault.audit_log = [...nextVault.audit_log, auditEntry];

@@ -69,7 +69,7 @@ const fixtureLog: string[] = [];
 
 type FixtureServer = { port: number; close: () => void };
 
-/** Local HTTPS server standing in for the 5 broker hosts (see eval-browser). */
+/** Local HTTPS server standing in for the 15 broker hosts (see eval-browser). */
 async function startFixtureServer(): Promise<FixtureServer> {
   const certDir = fs.mkdtempSync(path.join('/tmp/opencode', 'gl-e2e-ext-cert-'));
   const keyPath = path.join(certDir, 'key.pem');
@@ -321,7 +321,9 @@ async function main(): Promise<void> {
       `slice broker must be advertised, got ${JSON.stringify(brokers.brokers)}`
     );
     assert.ok(
-      !brokers.brokers.includes('fastpeoplesearch'),
+      // quora is verified (visible in the dashboard by default) but outside the
+      // extension slice — a control that isolates "not advertised" from "hidden".
+      !brokers.brokers.includes('quora'),
       'control broker must NOT be advertised (button is spec-driven, not hardcoded)'
     );
 
@@ -347,12 +349,12 @@ async function main(): Promise<void> {
     await page.locator('button[type="submit"]:has-text("Save & Continue to Dashboard")').click();
     await page.locator('section[aria-label="Exposure risk score"]').waitFor();
 
-    // --- 3. control: no assisted button outside the 5-broker slice --------------
-    step('control: FastPeopleSearch PauseModal renders no assisted button');
+    // --- 3. control: no assisted button outside the 15-broker slice ------------
+    step('control: Quora PauseModal renders no assisted button');
     await page.locator('input[aria-label="Search brokers by name or domain"]').fill(
-      'fastpeoplesearch'
+      'quora'
     );
-    await page.locator('table button:text-is("FastPeopleSearch")').click();
+    await page.locator('table button:text-is("Quora")').click();
     await page.getByText('Evidence gallery', { exact: false }).waitFor();
     await page.locator('button:has-text("Run Assisted Scan")').click();
     const controlDialog = page.locator('[role="dialog"]');

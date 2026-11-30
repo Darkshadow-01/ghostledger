@@ -226,3 +226,83 @@ describe('exportVaultZipBundle entry-name hygiene (producer-side ZIP-slip)', () 
     assert.equal(evidence.crc, crc32(expected), 'evidence CRC-32 matches');
   });
 });
+
+describe('exportVaultZipBundle carries custom brokers', () => {
+  const account: AccountRecord = {
+    schema_version: 5,
+    email: 'ada@example.test',
+    created_at: 1_700_000_000_000,
+    password_salt_b64: 'c2FsdA==',
+    password_wrapped_master_b64: 'd3JhcA==',
+    password_wrap_iv_b64: 'aXY=',
+    recovery_salt_b64: 'c2FsdA==',
+    recovery_wrapped_master_b64: 'd3JhcA==',
+    recovery_wrap_iv_b64: 'aXY=',
+    recovery_key_rotated_at: 1_700_000_000_000,
+    iterations: 600_000,
+  };
+
+  const customBroker = {
+    id: 'custom-acme-removal',
+    name: 'Acme Removal',
+    domain: 'acme.example',
+    opt_out_url: 'https://acme.example/opt-out',
+    jurisdiction: 'gdpr' as const,
+    recheck_days: 45,
+    created_at: 1_700_000_000_000,
+  };
+
+  const vault: VaultData = {
+    schema_version: 5,
+    created_at: 1_700_000_000_000,
+    profile: null,
+    custom_brokers: [customBroker],
+    records: {
+      'custom-acme-removal': {
+        broker_id: 'custom-acme-removal',
+        state: 'submitted',
+        profile_url: 'https://acme.example/p/ada',
+        submitted_at: 1_700_000_000_000,
+        confirmed_at: null,
+        recheck_due: 1_700_086_400_000,
+        last_checked_at: 1_700_000_000_000,
+        updated_at: 1_700_000_000_000,
+        evidence: [],
+      },
+    },
+    audit_log: [],
+  };
+
+  const zip = exportVaultZipBundle(vault, account);
+  const { entries } = parseZip(zip);
+  const ledger = entries.find((e) => e.name === 'ledger.json');
+  it('exports the custom broker definitions in ledger.json', () => {
+    assert.ok(ledger, 'ledger.json must be present');
+    const payload = JSON.parse(readPayload(zip, ledger).toString('utf8')) as {
+      custom_brokers?: unknown[];
+      records: Array<{ broker_id: string }>;
+    };
+    assert.deepEqual(payload.custom_brokers, [customBroker], 'definitions must survive the archive');
+    assert.ok(
+      payload.records.some((r) => r.broker_id === 'custom-acme-removal'),
+      'the custom broker record must be exported alongside the definitions'
+    );
+  });
+
+  it('still exports a legacy vault that has no custom_brokers key', () => {
+    const legacy: VaultData = {
+      schema_version: 5,
+      created_at: 1_700_000_000_000,
+      profile: null,
+      records: {},
+      audit_log: [],
+    };
+    const legacyZip = exportVaultZipBundle(legacy, account);
+    const { entries: legacyEntries } = parseZip(legacyZip);
+    const legacyLedger = legacyEntries.find((e) => e.name === 'ledger.json')!;
+    const payload = JSON.parse(readPayload(legacyZip, legacyLedger).toString('utf8')) as {
+      custom_brokers?: unknown[];
+    };
+    assert.deepEqual(payload.custom_brokers, [], 'absent key must export as an empty list');
+  });
+});
