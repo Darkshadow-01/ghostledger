@@ -214,3 +214,78 @@ describe('zero-knowledge user payload (P0-2)', () => {
     }
   });
 });
+
+describe('recheck alert preferences (Stage 2.6 Wave B zero-knowledge seam)', () => {
+  async function putVaultFields(body: Record<string, unknown>): Promise<Response> {
+    return fetch(`${base}/api/vault`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        origin: base,
+        'x-csrf-token': sessionCsrf,
+        cookie: `gl_session=${sessionCookie}`,
+      },
+      body: JSON.stringify({ vaultEnvelope: JSON.stringify({ schema_version: 5 }), ...body }),
+    });
+  }
+
+  async function getAlerts(): Promise<{ status: number; enabled: unknown }> {
+    const res = await fetch(`${base}/api/recheck-alerts`, {
+      headers: { origin: base, cookie: `gl_session=${sessionCookie}` },
+    });
+    const body = (await res.json()) as { recheckAlertsEnabled: unknown };
+    return { status: res.status, enabled: body.recheckAlertsEnabled };
+  }
+
+  function storedRecheck(): { enabled: number; next: number | null; last: number | null } {
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    const row = db
+      .prepare(
+        'SELECT recheck_alerts_enabled, next_recheck_at, last_digest_sent_at FROM users WHERE email = ?'
+      )
+      .get('vault-sync@example.test') as {
+      recheck_alerts_enabled: number;
+      next_recheck_at: number | null;
+      last_digest_sent_at: number | null;
+    };
+    db.close();
+    return { enabled: row.recheck_alerts_enabled, next: row.next_recheck_at, last: row.last_digest_sent_at };
+  }
+
+  const PAST = 1_700_000_000_000;
+
+  it('defaults to opted-out on GET', async () => {
+    const got = await getAlerts();
+    assert.equal(got.status, 200);
+    assert.equal(got.enabled, false, 'recheck alerts must be opt-in (default off)');
+    assert.equal(storedRecheck().enabled, 0);
+  });
+
+  it('stores an enabled flag + valid integer timestamp; GET reflects it', async () => {
+    const res = await putVaultFields({ recheckAlertsEnabled: true, nextRecheckAt: PAST });
+    assert.equal(res.status, 200);
+    const stored = storedRecheck();
+    assert.equal(stored.enabled, 1);
+    assert.equal(stored.next, PAST, 'the bare integer timestamp crosses the wire unchanged');
+    assert.equal((await getAlerts()).enabled, true);
+  });
+
+  it('rejects invalid timestamps with 400 and mutates nothing', async () => {
+    const before = storedRecheck();
+    for (const bad of ['1700000000000', -1, 1.5, 4_102_444_800_001, Number.MAX_SAFE_INTEGER + 2]) {
+      const res = await putVaultFields({ recheckAlertsEnabled: true, nextRecheckAt: bad });
+      assert.equal(res.status, 400, `invalid nextRecheckAt ${String(bad)} must be rejected`);
+    }
+    assert.deepEqual(storedRecheck(), before, 'a rejected PUT must not touch scheduling state');
+  });
+
+  it('disabling clears both timestamps even when a timestamp rides along', async () => {
+    const res = await putVaultFields({ recheckAlertsEnabled: false, nextRecheckAt: PAST });
+    assert.equal(res.status, 200);
+    const stored = storedRecheck();
+    assert.equal(stored.enabled, 0, 'flag flips off');
+    assert.equal(stored.next, null, 'opt-out clears next_recheck_at');
+    assert.equal(stored.last, null, 'opt-out clears last_digest_sent_at');
+    assert.equal((await getAlerts()).enabled, false);
+  });
+});

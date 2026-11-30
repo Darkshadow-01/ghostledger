@@ -26,7 +26,7 @@ import {
   signupOnServer,
   syncVaultOnServer,
 } from './api-client';
-import { BROKER_SPECS } from './brokers';
+import { BROKER_MAP, BROKER_SPECS } from './brokers';
 import { nextCustomBrokerId, resolveSpec, validateCustomBrokerInput } from './custom-brokers';
 import {
   PBKDF2_ITERATIONS,
@@ -43,7 +43,7 @@ import {
   wrapMasterKey,
 } from './crypto';
 import { sanitizeEvidenceDataUrl, sanitizeHttpsUrl } from './sanitize';
-import { assertValidTransition } from './state-machine';
+import { assertValidTransition, nextRecheckAt } from './state-machine';
 
 const GENESIS_HASH = '0'.repeat(64);
 const LEGACY_STORAGE_KEYS = ['ghostledger.account.v1', 'ghostledger.vault.v1'];
@@ -415,6 +415,7 @@ async function upgradePasswordWrapIfLegacy(
     await syncVaultOnServer({
       vaultEnvelope,
       accountEnvelope: JSON.stringify(updated),
+      nextRecheckAt: nextRecheckAt(session.vault.records),
     });
     return { ...session, account: updated };
   } catch {
@@ -752,7 +753,7 @@ export async function saveProfileInVault(
   nextVault.audit_log = [...nextVault.audit_log, auditEntry];
 
   const vaultEnvelope = await serializeVaultEnvelope(session.vaultKey, nextVault);
-  await syncVaultOnServer({ vaultEnvelope });
+  await syncVaultOnServer({ vaultEnvelope, nextRecheckAt: nextRecheckAt(nextVault.records) });
 
   return { ...session, vault: nextVault };
 }
@@ -780,7 +781,7 @@ export async function saveExposureInVault(
   nextVault.audit_log = [...nextVault.audit_log, auditEntry];
 
   const vaultEnvelope = await serializeVaultEnvelope(session.vaultKey, nextVault);
-  await syncVaultOnServer({ vaultEnvelope });
+  await syncVaultOnServer({ vaultEnvelope, nextRecheckAt: nextRecheckAt(nextVault.records) });
 
   return { ...session, vault: nextVault };
 }
@@ -910,7 +911,7 @@ export async function mutateBrokerState(
   nextVault.audit_log = [...nextVault.audit_log, auditEntry];
 
   const vaultEnvelope = await serializeVaultEnvelope(session.vaultKey, nextVault);
-  await syncVaultOnServer({ vaultEnvelope });
+  await syncVaultOnServer({ vaultEnvelope, nextRecheckAt: nextRecheckAt(nextVault.records) });
 
   return { ...session, vault: nextVault };
 }
@@ -978,9 +979,138 @@ export async function addCustomBroker(
   nextVault.audit_log = [...nextVault.audit_log, auditEntry];
 
   const vaultEnvelope = await serializeVaultEnvelope(session.vaultKey, nextVault);
-  await syncVaultOnServer({ vaultEnvelope });
+  await syncVaultOnServer({ vaultEnvelope, nextRecheckAt: nextRecheckAt(nextVault.records) });
 
   return { ...session, vault: nextVault };
+}
+
+export async function updateCustomBroker(
+  session: UnlockedSession,
+  params: {
+    id: string;
+    name?: string;
+    opt_out_url?: string;
+    jurisdiction?: Jurisdiction;
+    recheck_days?: number;
+    now?: number;
+  }
+): Promise<UnlockedSession> {
+  const existing = session.vault.custom_brokers ?? [];
+  if (BROKER_MAP[params.id]) {
+    throw new Error('Built-in catalog brokers cannot be edited here.');
+  }
+  const current = existing.find((cb) => cb.id === params.id);
+  if (!current) {
+    throw new Error(`Unknown custom broker: ${params.id}.`);
+  }
+
+  const validated = validateCustomBrokerInput({
+    name: params.name ?? current.name,
+    opt_out_url: params.opt_out_url ?? current.opt_out_url,
+    jurisdiction: params.jurisdiction ?? current.jurisdiction,
+    recheck_days: params.recheck_days ?? current.recheck_days,
+  });
+  if (validated.domain !== current.domain) {
+    const clashing = existing.some(
+      (cb) => cb.id !== current.id && cb.domain === validated.domain
+    );
+    if (clashing) {
+      throw new Error(`A custom broker for ${validated.domain} already exists.`);
+    }
+  }
+
+  const now = params.now ?? Date.now();
+  const updated: CustomBroker = {
+    ...current,
+    name: validated.name,
+    domain: validated.domain,
+    opt_out_url: validated.opt_out_url,
+    jurisdiction: validated.jurisdiction,
+    recheck_days: validated.recheck_days,
+    // id, created_at and every record/evidence reference stay untouched.
+  };
+
+  const nextVault: VaultData = {
+    ...session.vault,
+    custom_brokers: existing.map((cb) => (cb.id === current.id ? updated : cb)),
+  };
+
+  const auditEntry = await appendAuditEntry(nextVault, {
+    action: 'custom_broker_updated',
+    broker_id: updated.id,
+    from_state: null,
+    to_state: null,
+    summary: updated.name,
+    timestamp: now,
+  });
+  nextVault.audit_log = [...nextVault.audit_log, auditEntry];
+
+  const vaultEnvelope = await serializeVaultEnvelope(session.vaultKey, nextVault);
+  await syncVaultOnServer({ vaultEnvelope, nextRecheckAt: nextRecheckAt(nextVault.records) });
+
+  return { ...session, vault: nextVault };
+}
+
+export async function deleteCustomBroker(
+  session: UnlockedSession,
+  params: { id: string; confirmationText: string; now?: number }
+): Promise<UnlockedSession> {
+  const existing = session.vault.custom_brokers ?? [];
+  if (BROKER_MAP[params.id]) {
+    throw new Error('Built-in catalog brokers cannot be deleted here.');
+  }
+  const current = existing.find((cb) => cb.id === params.id);
+  if (!current) {
+    throw new Error(`Unknown custom broker: ${params.id}.`);
+  }
+  if (params.confirmationText !== current.name) {
+    throw new Error(`Type the broker name exactly ("${current.name}") to confirm deletion.`);
+  }
+
+  const now = params.now ?? Date.now();
+  const nextRecords = { ...session.vault.records };
+  delete nextRecords[current.id];
+
+  const nextVault: VaultData = {
+    ...session.vault,
+    custom_brokers: existing.filter((cb) => cb.id !== current.id),
+    records: nextRecords,
+  };
+
+  const auditEntry = await appendAuditEntry(nextVault, {
+    action: 'custom_broker_deleted',
+    broker_id: current.id,
+    from_state: null,
+    to_state: null,
+    summary: current.name,
+    timestamp: now,
+  });
+  nextVault.audit_log = [...nextVault.audit_log, auditEntry];
+
+  const vaultEnvelope = await serializeVaultEnvelope(session.vaultKey, nextVault);
+  await syncVaultOnServer({ vaultEnvelope, nextRecheckAt: nextRecheckAt(nextVault.records) });
+
+  return { ...session, vault: nextVault };
+}
+
+/**
+ * Immediate vault sync: pushes the current envelope plus the bare
+ * nextRecheckAt integer (and the recheck-alerts flag when provided) without
+ * waiting for the next vault mutation — used when the Profile toggle flips so
+ * an "enable while already overdue" vault schedules right away.
+ */
+export async function syncVaultNow(
+  session: UnlockedSession,
+  opts?: { recheckAlertsEnabled?: boolean }
+): Promise<void> {
+  const vaultEnvelope = await serializeVaultEnvelope(session.vaultKey, session.vault);
+  await syncVaultOnServer({
+    vaultEnvelope,
+    nextRecheckAt: nextRecheckAt(session.vault.records),
+    ...(opts?.recheckAlertsEnabled !== undefined
+      ? { recheckAlertsEnabled: opts.recheckAlertsEnabled }
+      : {}),
+  });
 }
 
 export async function wipeLocalAccountAndVault(

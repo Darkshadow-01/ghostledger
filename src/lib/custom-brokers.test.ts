@@ -27,7 +27,13 @@ import {
   validateCustomBrokerInput,
 } from './custom-brokers';
 import { BROKER_SPECS, getBrokerSpec } from './brokers';
-import { addCustomBroker, verifyLedgerChain, type UnlockedSession } from './account-vault';
+import {
+  addCustomBroker,
+  deleteCustomBroker,
+  updateCustomBroker,
+  verifyLedgerChain,
+  type UnlockedSession,
+} from './account-vault';
 import { encryptVaultJson, decryptVaultJson, importVaultKey, randomBytes } from './crypto';
 import {
   MissingConfirmationEvidenceError,
@@ -40,15 +46,23 @@ import { setCsrfToken } from './api-client';
 
 const realFetch = globalThis.fetch;
 
-// addCustomBroker persists through the same encrypted envelope + server sync as
-// every other vault mutation, so the network leg must be stubbed here.
+// Every vault mutation persists through the same encrypted envelope + server
+// sync, so the network leg is stubbed here — and bodies are captured so a test
+// can assert what actually crosses the wire (e.g. nextRecheckAt).
+let syncBodies: Array<Record<string, unknown>>;
+
 beforeEach(() => {
   setCsrfToken('test-csrf-token');
-  globalThis.fetch = (async () =>
-    new Response(JSON.stringify({ ok: true, csrfToken: 'test-csrf-token' }), {
+  syncBodies = [];
+  globalThis.fetch = (async (_input: unknown, init: RequestInit = {}) => {
+    if (init.body) {
+      syncBodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    }
+    return new Response(JSON.stringify({ ok: true, csrfToken: 'test-csrf-token' }), {
       status: 200,
       headers: { 'content-type': 'application/json' },
-    })) as typeof fetch;
+    });
+  }) as typeof fetch;
 });
 
 afterEach(() => {
@@ -458,5 +472,271 @@ describe('custom specs never widen the extension surface', () => {
       1,
       'a colliding custom id must never duplicate a catalog row'
     );
+  });
+});
+
+/** A session whose custom broker already carries submitted state + evidence. */
+async function makeSessionWithSubmittedCustom(): Promise<{
+  session: UnlockedSession;
+  id: string;
+  evidenceId: string;
+}> {
+  const base = await makeSession();
+  const withRecord: UnlockedSession = {
+    ...base,
+    vault: {
+      ...base.vault,
+      custom_brokers: [custom],
+      records: {
+        ...base.vault.records,
+        [custom.id]: recordFor(custom.id, {
+          state: 'submitted',
+          profile_url: 'https://acme.example/p/ada',
+          submitted_at: T0,
+          evidence: [
+            {
+              id: '11111111-2222-3333-4444-555555555555',
+              broker_id: custom.id,
+              kind: 'after_submit',
+              file_name: 'receipt.png',
+              mime_type: 'image/png',
+              data_url: 'data:image/png;base64,iVBORw0KGgo=',
+              sha256: 'a'.repeat(64),
+              taken_at: T0 + 1000,
+              note: 'post-submit capture',
+            },
+          ],
+        }),
+      },
+    },
+  };
+  return { session: withRecord, id: custom.id, evidenceId: '11111111-2222-3333-4444-555555555555' };
+}
+
+describe('updateCustomBroker', () => {
+  it('applies the patch, keeps the id, preserves record state + evidence, chains a name-only audit entry', async () => {
+    const { session, id, evidenceId } = await makeSessionWithSubmittedCustom();
+    const updated = await updateCustomBroker(session, {
+      id,
+      name: '  Acme Removal LLC  ',
+      opt_out_url: 'https://removal.acme.example/opt-out',
+      jurisdiction: 'ccpa',
+      recheck_days: 30,
+    });
+
+    const stored = updated.vault.custom_brokers![0];
+    assert.equal(stored.id, id, 'id must stay stable so records and audit refs survive');
+    assert.equal(stored.name, 'Acme Removal LLC', 'name must be trimmed');
+    assert.equal(stored.opt_out_url, 'https://removal.acme.example/opt-out');
+    assert.equal(stored.domain, 'removal.acme.example', 'domain must be recomputed from the URL');
+    assert.equal(stored.jurisdiction, 'ccpa');
+    assert.equal(stored.recheck_days, 30);
+
+    const rec = updated.vault.records[id];
+    assert.equal(rec.state, 'submitted', 'record state must survive an edit');
+    assert.equal(rec.submitted_at, T0, 'submission timestamp must survive an edit');
+    assert.equal(rec.evidence.length, 1, 'evidence must survive an edit');
+    assert.equal(rec.evidence[0].id, evidenceId);
+
+    const entry = updated.vault.audit_log[updated.vault.audit_log.length - 1];
+    assert.equal(entry.action, 'custom_broker_updated');
+    assert.equal(entry.broker_id, id);
+    assert.equal(entry.summary, 'Acme Removal LLC', 'summary carries the name only');
+    assert.equal(entry.summary.includes('@'), false, 'no email may leak into the ledger');
+
+    const chain = await verifyLedgerChain(updated.vault.audit_log);
+    assert.equal(chain.valid, true, `chain must verify: ${chain.reason ?? ''}`);
+  });
+
+  it('accepts a partial patch (only the fields provided change)', async () => {
+    const { session, id } = await makeSessionWithSubmittedCustom();
+    const updated = await updateCustomBroker(session, { id, recheck_days: 7 });
+    const stored = updated.vault.custom_brokers![0];
+    assert.equal(stored.recheck_days, 7);
+    assert.equal(stored.name, 'Acme Removal', 'unspecified fields keep their values');
+    assert.equal(stored.opt_out_url, 'https://acme.example/opt-out');
+    assert.equal(stored.jurisdiction, 'gdpr');
+  });
+
+  it('rejects catalog ids, unknown ids, duplicate domains and invalid URLs without mutating', async () => {
+    const { session, id } = await makeSessionWithSubmittedCustom();
+    const other: CustomBroker = {
+      ...custom,
+      id: 'custom-other',
+      name: 'Other Broker',
+      domain: 'other.example',
+      opt_out_url: 'https://other.example/opt-out',
+    };
+    const two: UnlockedSession = {
+      ...session,
+      vault: { ...session.vault, custom_brokers: [session.vault.custom_brokers![0], other] },
+    };
+
+    await assert.rejects(
+      () => updateCustomBroker(two, { id: 'spokeo', name: 'Hijack' }),
+      /built-in/i,
+      'catalog brokers must never be editable through this path'
+    );
+    await assert.rejects(
+      () => updateCustomBroker(two, { id: 'custom-missing', name: 'Ghost' }),
+      /unknown/i
+    );
+    await assert.rejects(
+      () => updateCustomBroker(two, { id, opt_out_url: 'https://other.example/x' }),
+      /already exists/i,
+      'two custom brokers may not share a domain'
+    );
+    await assert.rejects(
+      () => updateCustomBroker(two, { id, opt_out_url: 'http://insecure.example/' }),
+      /https/i
+    );
+    await assert.rejects(
+      () => updateCustomBroker(two, { id, recheck_days: 0 }),
+      /recheck/i
+    );
+
+    assert.deepEqual(
+      two.vault.custom_brokers,
+      [session.vault.custom_brokers![0], other],
+      'failed updates must not mutate the vault'
+    );
+    assert.equal(two.vault.audit_log.length, session.vault.audit_log.length, 'failed updates must not append audit entries');
+  });
+});
+
+describe('deleteCustomBroker', () => {
+  it('removes the definition and its record, leaves other customs, chains a name-only entry', async () => {
+    const { session, id } = await makeSessionWithSubmittedCustom();
+    const other: CustomBroker = {
+      ...custom,
+      id: 'custom-other',
+      name: 'Other Broker',
+      domain: 'other.example',
+      opt_out_url: 'https://other.example/opt-out',
+    };
+    const two: UnlockedSession = {
+      ...session,
+      vault: {
+        ...session.vault,
+        custom_brokers: [session.vault.custom_brokers![0], other],
+        records: {
+          ...session.vault.records,
+          'custom-other': {
+            broker_id: 'custom-other',
+            state: 'not_scanned',
+            profile_url: '',
+            submitted_at: null,
+            confirmed_at: null,
+            recheck_due: null,
+            last_checked_at: null,
+            updated_at: T0,
+            evidence: [],
+          },
+        },
+      },
+    };
+
+    const deleted = await deleteCustomBroker(two, {
+      id,
+      confirmationText: 'Acme Removal',
+    });
+
+    assert.equal(deleted.vault.custom_brokers?.length, 1, 'only the named broker is removed');
+    assert.equal(deleted.vault.custom_brokers![0].id, 'custom-other', 'other customs survive');
+    assert.equal(deleted.vault.records[id], undefined, 'the record (and its evidence) is removed');
+    assert.ok(deleted.vault.records['custom-other'], 'other records survive');
+
+    const entry = deleted.vault.audit_log[deleted.vault.audit_log.length - 1];
+    assert.equal(entry.action, 'custom_broker_deleted');
+    assert.equal(entry.broker_id, id);
+    assert.equal(entry.summary, 'Acme Removal', 'summary carries the name only');
+    assert.equal(entry.summary.includes('@'), false, 'no email may leak into the ledger');
+
+    const chain = await verifyLedgerChain(deleted.vault.audit_log);
+    assert.equal(chain.valid, true, `chain must verify: ${chain.reason ?? ''}`);
+  });
+
+  it('requires the exact broker name as confirmation and rejects catalog ids without mutating', async () => {
+    const { session, id } = await makeSessionWithSubmittedCustom();
+
+    await assert.rejects(
+      () => deleteCustomBroker(session, { id, confirmationText: 'DELETE' }),
+      /exactly/i,
+      'the user must type the broker name, not a generic word'
+    );
+    await assert.rejects(
+      () => deleteCustomBroker(session, { id: 'spokeo', confirmationText: 'Spokeo' }),
+      /built-in/i,
+      'catalog brokers must never be deletable through this path'
+    );
+    await assert.rejects(
+      () => deleteCustomBroker(session, { id: 'custom-missing', confirmationText: 'Ghost' }),
+      /unknown/i
+    );
+
+    assert.deepEqual(session.vault.custom_brokers, [custom], 'failed deletes must not mutate the vault');
+    assert.ok(session.vault.records[id], 'failed deletes must keep the record');
+    assert.equal(session.vault.audit_log.length, 0, 'failed deletes must not append audit entries');
+  });
+
+  it('is case-sensitive on the confirmation (exact-name friction, like the wipe gate)', async () => {
+    const { session, id } = await makeSessionWithSubmittedCustom();
+    await assert.rejects(
+      () => deleteCustomBroker(session, { id, confirmationText: 'acme removal' }),
+      /exactly/i
+    );
+  });
+});
+
+describe('update + delete survive the encrypt -> decrypt envelope path', () => {
+  it('round-trips an edited custom broker with its record', async () => {
+    const { session, id } = await makeSessionWithSubmittedCustom();
+    const updated = await updateCustomBroker(session, { id, name: 'Acme Removal LLC' });
+    const { ivB64, ciphertextB64 } = await encryptVaultJson(updated.vaultKey, updated.vault);
+    const back = await decryptVaultJson<VaultData>(updated.vaultKey, ivB64, ciphertextB64);
+    assert.equal(back.custom_brokers![0].name, 'Acme Removal LLC');
+    assert.ok(back.records[id], 'record survives the envelope');
+    assert.equal(back.records[id].evidence.length, 1, 'evidence survives the envelope');
+  });
+
+  it('round-trips a deletion (no dangling definition or record)', async () => {
+    const { session, id } = await makeSessionWithSubmittedCustom();
+    const deleted = await deleteCustomBroker(session, {
+      id,
+      confirmationText: 'Acme Removal',
+    });
+    const { ivB64, ciphertextB64 } = await encryptVaultJson(deleted.vaultKey, deleted.vault);
+    const back = await decryptVaultJson<VaultData>(deleted.vaultKey, ivB64, ciphertextB64);
+    assert.deepEqual(back.custom_brokers, []);
+    assert.equal(back.records[id], undefined);
+  });
+});
+
+describe('vault sync carries the zero-PII recheck timestamp', () => {
+  it('every sync body includes nextRecheckAt (integer epoch or null)', async () => {
+    const { session, id } = await makeSessionWithSubmittedCustom();
+    syncBodies = [];
+    await updateCustomBroker(session, { id, recheck_days: 7 });
+    assert.ok(syncBodies.length > 0, 'update must persist through PUT /api/vault');
+    const body = syncBodies[syncBodies.length - 1];
+    assert.ok('nextRecheckAt' in body, 'sync body must carry nextRecheckAt');
+    const value = body.nextRecheckAt;
+    assert.ok(value === null || Number.isSafeInteger(value), `nextRecheckAt must be null or an integer, got ${String(value)}`);
+
+    // An eligible record with a recheck due pushes a real timestamp.
+    const due: UnlockedSession = {
+      ...session,
+      vault: {
+        ...session.vault,
+        records: {
+          ...session.vault.records,
+          [id]: { ...session.vault.records[id], recheck_due: T0 + 3_600_000 },
+        },
+      },
+    };
+    syncBodies = [];
+    await updateCustomBroker(due, { id, recheck_days: 7 });
+    const body2 = syncBodies[syncBodies.length - 1];
+    assert.equal(body2.nextRecheckAt, T0 + 3_600_000, 'the earliest due time must cross the wire');
   });
 });

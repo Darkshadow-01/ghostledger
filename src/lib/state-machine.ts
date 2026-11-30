@@ -91,17 +91,38 @@ export function resolveScanTarget(
   return null;
 }
 
+/**
+ * States whose recheck_due date can ever become due. Shared by isRecheckDue
+ * and nextRecheckAt so the digest timestamp can never disagree with the
+ * dashboard's own "recheck due" logic.
+ */
+const RECHECK_ELIGIBLE_STATES = new Set<RecordState>([
+  'submitted',
+  'awaiting_email',
+  'confirmed_removed',
+  'reappeared',
+]);
+
 export function isRecheckDue(record: BrokerRecord, now = Date.now()): boolean {
   if (record.recheck_due === null) return false;
-  if (
-    record.state !== 'submitted' &&
-    record.state !== 'awaiting_email' &&
-    record.state !== 'confirmed_removed' &&
-    record.state !== 'reappeared'
-  ) {
-    return false;
-  }
+  if (!RECHECK_ELIGIBLE_STATES.has(record.state)) return false;
   return now >= record.recheck_due;
+}
+
+/**
+ * Earliest scheduled recheck across the vault as a bare integer epoch (ms), or
+ * null when nothing is scheduled. This is the only value that ever crosses to
+ * the server for digest scheduling — zero broker ids, zero names, zero counts
+ * (Stage 2.6 Wave B zero-knowledge boundary).
+ */
+export function nextRecheckAt(records: Record<string, BrokerRecord>): number | null {
+  let earliest: number | null = null;
+  for (const record of Object.values(records)) {
+    if (record.recheck_due === null) continue;
+    if (!RECHECK_ELIGIBLE_STATES.has(record.state)) continue;
+    if (earliest === null || record.recheck_due < earliest) earliest = record.recheck_due;
+  }
+  return earliest;
 }
 
 export function formatStateLabel(state: RecordState): string {

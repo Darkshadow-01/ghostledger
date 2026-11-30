@@ -3,16 +3,19 @@
   import {
     addCustomBroker,
     changeLocalPassword,
+    deleteCustomBroker,
     mutateBrokerState,
     rotateRecoveryKey,
     saveExposureInVault,
     saveProfileInVault,
+    syncVaultNow,
+    updateCustomBroker,
     verifyLedgerChain,
     wipeLocalAccountAndVault,
     zeroSession,
     type UnlockedSession,
   } from './lib/account-vault';
-  import { bootstrapServerSession, signoutOnServer } from './lib/api-client';
+  import { bootstrapServerSession, getRecheckAlertsOnServer, signoutOnServer } from './lib/api-client';
   import { AUTOLOCK_CHANGED_EVENT, AUTOLOCK_NEVER_MIN, loadAutoLockMinutes } from './lib/auto-lock';
   import { BROKER_SPECS } from './lib/brokers';
   import { listEffectiveSpecs } from './lib/custom-brokers';
@@ -264,6 +267,50 @@
     session = updated;
     const added = updated.vault.custom_brokers?.at(-1);
     if (added) handleOpenBroker(added.id);
+  }
+
+  async function handleUpdateCustomBroker(input: {
+    name: string;
+    opt_out_url: string;
+    jurisdiction: 'ccpa' | 'gdpr' | 'pdpa';
+    recheck_days: number;
+  }): Promise<void> {
+    if (!session) return;
+    session = await updateCustomBroker(session, { id: selectedSpec.id, ...input });
+  }
+
+  async function handleDeleteCustomBroker(confirmationText: string): Promise<void> {
+    if (!session) return;
+    session = await deleteCustomBroker(session, { id: selectedSpec.id, confirmationText });
+    activeRoute = 'dashboard';
+  }
+
+  // --- Recheck digest preference (Stage 2.6 Wave B) --------------------------------
+  let recheckAlertsEnabled = $state(false);
+  let recheckPrefsLoaded = $state(false);
+
+  // One read per unlocked session. A failed GET keeps the opt-in default (off)
+  // and never re-fires, so a persistently failing endpoint cannot loop.
+  $effect(() => {
+    if (!session) {
+      recheckPrefsLoaded = false;
+      return;
+    }
+    if (recheckPrefsLoaded) return;
+    recheckPrefsLoaded = true;
+    void getRecheckAlertsOnServer()
+      .then((r) => {
+        recheckAlertsEnabled = r.recheckAlertsEnabled;
+      })
+      .catch(() => {});
+  });
+
+  async function handleSetRecheckAlerts(enabled: boolean): Promise<void> {
+    if (!session) return;
+    // Pushes the flag plus the bare nextRecheckAt integer in one vault sync —
+    // enabling while already overdue schedules immediately.
+    await syncVaultNow(session, { recheckAlertsEnabled: enabled });
+    recheckAlertsEnabled = enabled;
   }
 
   function handleLaunchFlow(brokerId: string, mode: 'scan' | 'opt_out') {
@@ -606,6 +653,8 @@
           onConfirmRemoved={handleConfirmRemoved}
           onAttachAfterSubmitProof={handleAttachAfterSubmitProof}
           onSimulateOverdueForPreview={handleSimulateOverdue}
+          onUpdateCustomBroker={handleUpdateCustomBroker}
+          onDeleteCustomBroker={handleDeleteCustomBroker}
         />
       {:else if activeRoute === 'ledger'}
         <LedgerView
@@ -632,6 +681,8 @@
           onOpenWipeModal={() => {
             wipeModalOpen = true;
           }}
+          recheckAlertsEnabled={recheckAlertsEnabled}
+          onSetRecheckAlerts={handleSetRecheckAlerts}
         />
       {/if}
     </main>
@@ -693,6 +744,7 @@
         launcherOpen = false;
       }}
       records={session.vault.records}
+      specs={effectiveSpecs}
       {theme}
       onNavigate={(route) => {
         activeRoute = route;

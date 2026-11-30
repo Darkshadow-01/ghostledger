@@ -191,11 +191,27 @@ export async function syncVaultOnServer(params: {
   vaultEnvelope: string;
   /** Upgraded account envelope (KDF re-wrap). Omitted for ordinary vault syncs. */
   accountEnvelope?: string;
+  /**
+   * Earliest scheduled recheck as a bare integer epoch (ms), or null/omitted
+   * when none. Zero broker ids, zero names — the only scheduling hint the
+   * server ever receives (Stage 2.6 Wave B zero-knowledge boundary).
+   */
+  nextRecheckAt?: number | null;
+  /**
+   * Recheck digest opt-in. Omitted = keep the server-side flag; false clears
+   * both scheduling timestamps server-side.
+   */
+  recheckAlertsEnabled?: boolean;
 }): Promise<{ ok: true; user: ServerUserPayload }> {
   return apiRequest('/api/vault', {
     method: 'PUT',
     body: params,
   });
+}
+
+/** The one read the Profile toggle needs: the flag only, never vault data. */
+export async function getRecheckAlertsOnServer(): Promise<{ recheckAlertsEnabled: boolean }> {
+  return apiRequest('/api/recheck-alerts', { method: 'GET' });
 }
 
 export async function changePasswordOnServer(params: {

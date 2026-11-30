@@ -5,6 +5,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { GhostLedgerStore, sha256HexServer, verifySecretScrypt, type DbSessionRow, type DbUserRow } from './server/db.ts';
 import { loadServerEnv } from './server/env.ts';
 import { createMailer } from './server/mailer.ts';
+import { dispatchDueRecheckDigests } from './server/scheduler.ts';
 import { base32Decode, base32Encode, buildOtpauthUri, generateTotpSecret, verifyTotp } from './server/totp.ts';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './src/lib/auth-validation.ts';
 import { lookupBreachesStateless } from './server/exposure.ts';
@@ -79,6 +80,22 @@ async function startServer(): Promise<void> {
     console.warn(
       '[GhostLedger] No mail transport configured (set SMTP_URL or MAIL_OUTBOX_PATH): password reset emails will NOT be delivered.'
     );
+  } else {
+    // Opt-in recheck digest (Stage 2.6 Wave B): 15-minute tick, unref'd so tests
+    // and shutdown are unaffected. Only a configured transport can ever send.
+    const digestTimer = setInterval(() => {
+      void dispatchDueRecheckDigests({ store, mailer, appUrl: env.appUrl }).catch((err) => {
+        logEvent({
+          userId: null,
+          eventType: 'recheck_digest_failed',
+          severity: 'warning',
+          ipAddress: '127.0.0.1',
+          userAgent: 'scheduler',
+          summary: `Recheck digest tick failed: ${err instanceof Error ? err.message : String(err)}`,
+        });
+      });
+    }, 15 * 60_000);
+    digestTimer.unref();
   }
 
   const app = express();
@@ -927,16 +944,51 @@ async function startServer(): Promise<void> {
       }
     }
 
+    // Recheck digest scheduling (Stage 2.6 Wave B): a boolean and a bare integer
+    // epoch — zero broker ids, zero names. The server never parses the envelope.
+    let recheckAlertsEnabled: boolean | undefined;
+    if (body.recheckAlertsEnabled !== undefined) {
+      if (typeof body.recheckAlertsEnabled !== 'boolean') {
+        res.status(400).json({ error: 'recheckAlertsEnabled must be a boolean.' });
+        return;
+      }
+      recheckAlertsEnabled = body.recheckAlertsEnabled;
+    }
+    let nextRecheckAt: number | null | undefined;
+    if (body.nextRecheckAt !== undefined) {
+      const raw = body.nextRecheckAt;
+      if (raw === null) {
+        nextRecheckAt = null;
+      } else if (
+        typeof raw === 'number' &&
+        Number.isSafeInteger(raw) &&
+        raw >= 0 &&
+        raw <= 4_102_444_800_000 // hard ceiling: year 2100
+      ) {
+        nextRecheckAt = raw;
+      } else {
+        res.status(400).json({ error: 'nextRecheckAt must be null or an integer epoch (ms).' });
+        return;
+      }
+    }
+
     const updated = store.updateUserVault({
       userId: req.authUser!.id,
       vaultEnvelope,
       accountEnvelope: accountEnvelope ?? undefined,
+      recheckAlertsEnabled,
+      nextRecheckAt,
     });
 
     res.json({
       ok: true,
       user: sanitizeUserResponse(updated),
     });
+  });
+
+  // The one read the Profile toggle needs — the flag only, never any vault data.
+  app.get('/api/recheck-alerts', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    res.json({ recheckAlertsEnabled: Boolean(req.authUser!.recheck_alerts_enabled) });
   });
 
   // Authenticated password rotation

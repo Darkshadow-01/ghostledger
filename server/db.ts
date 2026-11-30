@@ -14,6 +14,12 @@ export interface DbUserRow {
   vault_envelope: string;
   created_at: number;
   updated_at: number;
+  /** Stage 2.6 Wave B: opt-in recheck digest flag (0/1). Server-side preference only. */
+  recheck_alerts_enabled: number;
+  /** Earliest client-computed recheck due time (epoch ms); NULL = none scheduled. */
+  next_recheck_at: number | null;
+  /** When the last digest went out (epoch ms); NULL = never. */
+  last_digest_sent_at: number | null;
 }
 
 export interface DbSessionRow {
@@ -274,6 +280,19 @@ export const SCHEMA_MIGRATIONS: SchemaMigration[] = [
   `);
     },
   },
+  {
+    version: 4,
+    name: 'recheck-digest-alerts',
+    up(db) {
+      // Zero-knowledge scheduling state (Stage 2.6 Wave B): a boolean and two
+      // integer timestamps — no broker ids, no names, no counts, ever.
+      db.exec(`
+    ALTER TABLE users ADD COLUMN recheck_alerts_enabled INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE users ADD COLUMN next_recheck_at INTEGER;
+    ALTER TABLE users ADD COLUMN last_digest_sent_at INTEGER;
+  `);
+    },
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION =
@@ -389,6 +408,14 @@ export class GhostLedgerStore {
     vaultEnvelope: string;
     /** Validated JSON envelope; when omitted the stored account envelope is untouched (COALESCE). */
     accountEnvelope?: string;
+    /**
+     * Recheck digest preference (Stage 2.6 Wave B). Undefined = keep current.
+     * Disabling clears both timestamp columns in the same UPDATE, so an opted-out
+     * row can never match the scheduler's WHERE clause.
+     */
+    recheckAlertsEnabled?: boolean;
+    /** Client-computed earliest due time (epoch ms) or null to clear. Undefined = keep current. */
+    nextRecheckAt?: number | null;
   }): DbUserRow {
     const existing = this.findUserById(params.userId);
     if (!existing) {
@@ -396,17 +423,66 @@ export class GhostLedgerStore {
     }
 
     const now = Date.now();
+    const enabled = params.recheckAlertsEnabled ?? Boolean(existing.recheck_alerts_enabled);
+    const next = enabled
+      ? (params.nextRecheckAt !== undefined ? params.nextRecheckAt : existing.next_recheck_at)
+      : null;
 
     this.db
       .prepare(
         `UPDATE users
          SET vault_envelope = ?,
-             account_envelope = COALESCE(?, account_envelope), updated_at = ?
+             account_envelope = COALESCE(?, account_envelope), updated_at = ?,
+             recheck_alerts_enabled = ?,
+             next_recheck_at = ?,
+             last_digest_sent_at = CASE WHEN ? = 0 THEN NULL ELSE last_digest_sent_at END
          WHERE id = ?`
       )
-      .run(params.vaultEnvelope, params.accountEnvelope ?? null, now, params.userId);
+      .run(
+        params.vaultEnvelope,
+        params.accountEnvelope ?? null,
+        now,
+        enabled ? 1 : 0,
+        next,
+        enabled ? 1 : 0,
+        params.userId
+      );
 
     return this.findUserById(params.userId)!;
+  }
+
+  /**
+   * Due opted-out-safe digest candidates: only rows whose flag is on, whose
+   * client-provided timestamp is due, and whose cooldown has elapsed. Bounded
+   * by `limit` so one tick can never scan the whole table.
+   */
+  listDueRecheckDigests(params: {
+    now: number;
+    cooldownMs: number;
+    limit: number;
+  }): Array<{ id: string; email: string; next_recheck_at: number }> {
+    return this.db
+      .prepare(
+        `SELECT id, email, next_recheck_at FROM users
+         WHERE recheck_alerts_enabled = 1
+           AND next_recheck_at IS NOT NULL
+           AND next_recheck_at <= ?
+           AND (last_digest_sent_at IS NULL OR last_digest_sent_at <= ?)
+         ORDER BY next_recheck_at ASC
+         LIMIT ?`
+      )
+      .all(params.now, params.now - params.cooldownMs, params.limit) as Array<{
+      id: string;
+      email: string;
+      next_recheck_at: number;
+    }>;
+  }
+
+  /** Mark one user's digest as sent (per-user idempotency — called right after each send). */
+  markRecheckDigestSent(userId: string, at: number): void {
+    this.db
+      .prepare('UPDATE users SET last_digest_sent_at = ? WHERE id = ?')
+      .run(at, userId);
   }
 
   async updateUserPasswordAndEnvelopes(params: {

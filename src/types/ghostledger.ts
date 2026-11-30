@@ -122,7 +122,9 @@ export type AuditAction =
   | 'password_changed'
   | 'exposure_updated'
   | 'exposure_suppressed'
-  | 'custom_broker_added';
+  | 'custom_broker_added'
+  | 'custom_broker_updated'
+  | 'custom_broker_deleted';
 
 export interface AuditEntry {
   seq: number;

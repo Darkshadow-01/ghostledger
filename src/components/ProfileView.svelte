@@ -72,6 +72,8 @@
     onChangePassword,
     onRotateRecoveryKey,
     onOpenWipeModal,
+    recheckAlertsEnabled,
+    onSetRecheckAlerts,
   }: {
     session: UnlockedSession;
     theme: 'dark' | 'light';
@@ -80,6 +82,8 @@
     onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>;
     onRotateRecoveryKey: (currentPassword: string) => Promise<string>;
     onOpenWipeModal: () => void;
+    recheckAlertsEnabled: boolean;
+    onSetRecheckAlerts: (enabled: boolean) => Promise<void>;
   } = $props();
 
   const existing = $derived(session.vault.profile);
@@ -286,6 +290,22 @@
     const value = normalizeAutoLockMinutes((e.currentTarget as HTMLSelectElement).value);
     autoLockMin = value;
     saveAutoLockMinutes(value);
+  }
+
+  // --- Opt-in recheck digest (Stage 2.6 Wave B) ---------------------------------------
+  let recheckBusy = $state(false);
+  let recheckError = $state<string | null>(null);
+
+  async function handleRecheckToggle(): Promise<void> {
+    recheckError = null;
+    recheckBusy = true;
+    try {
+      await onSetRecheckAlerts(!recheckAlertsEnabled);
+    } catch (err) {
+      recheckError = err instanceof Error ? err.message : String(err);
+    } finally {
+      recheckBusy = false;
+    }
   }
 
   async function handleSaveLocation(e: SubmitEvent) {
@@ -1058,6 +1078,36 @@
               {/each}
               <option value={0}>Never</option>
             </select>
+          </div>
+        </div>
+
+        <!-- Opt-in recheck digest: one generic email, zero PII -->
+        <div class="surface-card rounded-xl p-5" data-testid="recheck-alerts-card">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-semibold text-[var(--text-primary)]">Recheck Alerts</h2>
+              <p class="mt-0.5 max-w-lg text-xs text-[var(--text-secondary)]">
+                Email me when a broker recheck comes due. One generic email per day — no broker
+                names, no profile data, no counts. The server only ever stores a yes/no flag and a
+                timestamp; your vault stays encrypted.
+              </p>
+              {#if recheckError}
+                <p class="mt-1 text-xs text-[var(--error-text)]" role="alert">{recheckError}</p>
+              {/if}
+            </div>
+            <button
+              type="button"
+              aria-pressed={recheckAlertsEnabled}
+              aria-label="Email recheck alerts"
+              data-testid="recheck-alerts-toggle"
+              disabled={recheckBusy}
+              onclick={() => void handleRecheckToggle()}
+              class="min-h-[40px] shrink-0 rounded-md border px-3.5 py-2 text-xs font-medium transition-colors active:scale-[0.97] disabled:opacity-50 {recheckAlertsEnabled
+                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
+                : 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
+            >
+              {recheckBusy ? 'Saving…' : recheckAlertsEnabled ? 'On — email me' : 'Off'}
+            </button>
           </div>
         </div>
 

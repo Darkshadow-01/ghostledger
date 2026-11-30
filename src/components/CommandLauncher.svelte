@@ -11,8 +11,8 @@
     ShieldCheck,
     Sun,
   } from 'lucide-svelte';
-  import type { BrokerRecord } from '../types/ghostledger';
-  import { BROKER_SPECS, CATEGORY_LABELS } from '../lib/brokers';
+  import type { BrokerRecord, BrokerSpec } from '../types/ghostledger';
+  import { CATEGORY_LABELS } from '../lib/brokers';
   import { formatStateLabel } from '../lib/state-machine';
   import type { ActiveRoute } from '../lib/routes';
 
@@ -31,6 +31,7 @@
     open,
     onClose,
     records,
+    specs,
     theme,
     onNavigate,
     onOpenBroker,
@@ -43,6 +44,8 @@
     open: boolean;
     onClose: () => void;
     records: Record<string, BrokerRecord>;
+    /** Effective specs (catalog + the user's custom brokers), owned by App. */
+    specs: BrokerSpec[];
     theme: 'dark' | 'light';
     onNavigate: (route: ActiveRoute) => void;
     onOpenBroker: (brokerId: string) => void;
@@ -132,11 +135,16 @@
     ];
 
     const brokerItems: CommandItem[] = [];
-    for (const spec of BROKER_SPECS) {
+    for (const spec of specs) {
       const rec = records[spec.id];
       const stateLabel = rec ? formatStateLabel(rec.state) : 'Not scanned';
       const catLabel = CATEGORY_LABELS[spec.category];
-      const specLabel = spec.spec_status === 'verified' ? 'Verified' : 'Pending Inspection';
+      const specLabel =
+        spec.spec_status === 'verified'
+          ? 'Verified'
+          : spec.spec_status === 'custom'
+            ? 'Custom'
+            : 'Pending Inspection';
       brokerItems.push({
         id: `broker-open-${spec.id}`,
         section: 'Brokers',

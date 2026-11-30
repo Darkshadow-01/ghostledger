@@ -6,6 +6,8 @@ import {
   MissingConfirmationEvidenceError,
   assertValidTransition,
   canTransition,
+  isRecheckDue,
+  nextRecheckAt,
   resolveScanTarget,
   validateConfirmationEvidence,
 } from './state-machine';
@@ -238,5 +240,55 @@ describe('resolveScanTarget', () => {
         );
       }
     }
+  });
+});
+
+describe('nextRecheckAt (zero-PII digest timestamp)', () => {
+  const ELIGIBLE: RecordState[] = ['submitted', 'awaiting_email', 'confirmed_removed', 'reappeared'];
+
+  it('returns the earliest recheck_due across eligible records', () => {
+    const records: Record<string, BrokerRecord> = {
+      a: record({ broker_id: 'a', state: 'confirmed_removed', recheck_due: 9_000 }),
+      b: record({ broker_id: 'b', state: 'submitted', recheck_due: 5_000 }),
+      c: record({ broker_id: 'c', state: 'awaiting_email', recheck_due: 7_000 }),
+    };
+    assert.equal(nextRecheckAt(records), 5_000, 'min across eligible records');
+  });
+
+  it('mirrors the isRecheckDue state filter exactly (any eligible state counts)', () => {
+    for (const state of ELIGIBLE) {
+      const records = { a: record({ state, recheck_due: 4_242 }) };
+      assert.equal(nextRecheckAt(records), 4_242, `${state} must be eligible`);
+      assert.equal(
+        isRecheckDue(records.a, 4_242),
+        true,
+        `${state} must also be isRecheckDue at its own due time`
+      );
+    }
+  });
+
+  it('ignores records in ineligible states even when a stray recheck_due is set', () => {
+    for (const state of ['not_scanned', 'not_found', 'found'] as RecordState[]) {
+      const records = { a: record({ state, recheck_due: 1_234 }) };
+      assert.equal(nextRecheckAt(records), null, `${state} must never schedule a digest`);
+      assert.equal(isRecheckDue(records.a, 9_999_999), false, `${state} is never recheck-due`);
+    }
+  });
+
+  it('returns null when nothing is scheduled', () => {
+    assert.equal(nextRecheckAt({}), null, 'empty vault');
+    assert.equal(
+      nextRecheckAt({ a: record({ state: 'submitted', recheck_due: null }) }),
+      null,
+      'no due date set'
+    );
+  });
+
+  it('surfaces an already-overdue timestamp — that past integer is what fires the digest', () => {
+    assert.equal(
+      nextRecheckAt({ a: record({ state: 'submitted', recheck_due: 1_000 }) }),
+      1_000,
+      'past-due rechecks must not be filtered out'
+    );
   });
 });

@@ -245,7 +245,10 @@ describe('migration v2: zero-knowledge identity (drops server-side PII columns)'
         'created_at',
         'email',
         'id',
+        'last_digest_sent_at',
+        'next_recheck_at',
         'password_hash',
+        'recheck_alerts_enabled',
         'recovery_verifier_hash',
         'updated_at',
         'vault_envelope',
@@ -269,12 +272,46 @@ describe('migration v2: zero-knowledge identity (drops server-side PII columns)'
         'created_at',
         'email',
         'id',
+        'last_digest_sent_at',
+        'next_recheck_at',
         'password_hash',
+        'recheck_alerts_enabled',
         'recovery_verifier_hash',
         'updated_at',
         'vault_envelope',
       ],
       'a created row must carry no PII field'
     );
+  });
+});
+
+describe('migration v4: recheck-digest-alerts', () => {
+  it('adds the three scheduling columns with opt-out defaults on a seeded v1 user', () => {
+    const p = freshPath();
+    // Empty plaintext PII: v2's mirror verification passes without the env override.
+    seedV1User(p, { first: '', last: '', city: '', state: '' });
+
+    const db = createDatabase(p);
+    assert.equal(userVersion(db), LATEST_SCHEMA_VERSION, 'v4 must be stamped');
+    assert.equal(LATEST_SCHEMA_VERSION, 4, 'recheck-digest-alerts is schema v4');
+
+    const cols = columnNames(db);
+    for (const c of ['recheck_alerts_enabled', 'next_recheck_at', 'last_digest_sent_at']) {
+      assert.ok(cols.includes(c), `missing column: ${c}`);
+    }
+
+    const row = db
+      .prepare(
+        'SELECT recheck_alerts_enabled, next_recheck_at, last_digest_sent_at FROM users WHERE id = ?'
+      )
+      .get('u1') as {
+      recheck_alerts_enabled: number;
+      next_recheck_at: number | null;
+      last_digest_sent_at: number | null;
+    };
+    assert.equal(row.recheck_alerts_enabled, 0, 'digests are opt-in (default off)');
+    assert.equal(row.next_recheck_at, null, 'no timestamp by default');
+    assert.equal(row.last_digest_sent_at, null, 'never sent by default');
+    db.close();
   });
 });
