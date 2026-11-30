@@ -4,6 +4,7 @@
   import type { BrokerRecord, BrokerSpec, UserProfile } from '../types/ghostledger';
   import { readFileAsDataUrl, renderLocalReceiptSnapshot } from '../lib/evidence-helper';
   import { sanitizeEvidenceDataUrl, sanitizeHttpsUrl } from '../lib/sanitize';
+  import { getSupportedBrokers, runAssistedCheck } from '../lib/extension';
 
   let {
     open,
@@ -44,6 +45,10 @@
   let optOutOutcome = $state<'submitted' | 'awaiting_email'>('submitted');
   let evidence = $state<{ fileName: string; mimeType: string; dataUrl: string } | null>(null);
   let error = $state<string | null>(null);
+  /** Extension's supported broker ids from its pong; null = no assisted button. */
+  let assistedSupported = $state<string[] | null>(null);
+  let assistedBusy = $state(false);
+  let assistedStatus = $state<string | null>(null);
 
   $effect(() => {
     if (!open) return;
@@ -52,6 +57,12 @@
     scanOutcome = 'found';
     evidence = null;
     error = null;
+    assistedSupported = null;
+    assistedBusy = false;
+    assistedStatus = null;
+    void getSupportedBrokers().then((supported) => {
+      assistedSupported = supported;
+    });
     setTimeout(() => continueBtn?.focus(), 0);
   });
 
@@ -99,6 +110,50 @@
             : 'Opt-Out Submission Verified',
       detail: profileUrl ? 'Target URL recorded in local vault' : `Portal checked: ${spec.opt_out_url}`,
     });
+  }
+
+  /**
+   * Runs the broker flow in a tab through the MV3 extension. The human does
+   * every pause IN THE TAB (CAPTCHA, email link, resume); this side only
+   * collects the result and feeds it into the exact same evidence path the
+   * manual flow uses — failure at any point degrades to that manual flow.
+   */
+  async function handleAssistedRun(): Promise<void> {
+    if (assistedBusy) return;
+    assistedBusy = true;
+    error = null;
+    assistedStatus = 'Running in a broker tab — complete each pause there, then Resume.';
+    try {
+      const result = await runAssistedCheck(spec.id, mode, profile);
+      if (result.ok === false) {
+        assistedStatus = null;
+        error = `Assisted run failed (${result.error}) — finish this step manually below.`;
+        return;
+      }
+      scanOutcome = result.found ? 'found' : 'not_found';
+      if (result.profileUrl) profileUrl = result.profileUrl;
+      if (result.pausedFor.includes('email_verify')) optOutOutcome = 'awaiting_email';
+      const shot = result.evidence[0];
+      if (shot) {
+        evidence = {
+          fileName: `assisted-${shot.label}-${spec.id}.png`,
+          mimeType: 'image/png',
+          dataUrl: shot.dataUrl,
+        };
+        assistedStatus = 'Assisted run complete — review the evidence, then Continue.';
+      } else {
+        assistedStatus =
+          'Run complete, but the tab screenshot needs a toolbar click — attach proof below.';
+      }
+    } catch (err) {
+      assistedStatus = null;
+      error =
+        err instanceof Error
+          ? `${err.message} — finish this step manually below.`
+          : 'Assisted run failed — finish this step manually below.';
+    } finally {
+      assistedBusy = false;
+    }
   }
 
   function handleSubmit() {
@@ -199,6 +254,32 @@
           </a>
         </div>
       </div>
+
+      {#if assistedSupported?.includes(spec.id)}
+        <div
+          class="mt-4 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="text-xs text-[var(--text-muted)]">
+                Assisted run — GhostLedger extension
+              </div>
+              <p class="mt-0.5 text-xs text-[var(--text-secondary)]">
+                {assistedStatus ??
+                  `Runs the guided ${mode === 'scan' ? 'scan' : 'opt-out'} in a broker tab. You solve every challenge there; GhostLedger never does.`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onclick={handleAssistedRun}
+              disabled={assistedBusy}
+              class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-60 whitespace-nowrap shrink-0"
+            >
+              {assistedBusy ? 'Running in tab…' : 'Run Assisted Check in Tab'}
+            </button>
+          </div>
+        </div>
+      {/if}
 
       <div class="mt-4 space-y-4">
         <div>

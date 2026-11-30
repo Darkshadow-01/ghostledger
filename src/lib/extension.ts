@@ -1,0 +1,104 @@
+// SPA-side client for the GhostLedger MV3 extension bridge.
+//
+// Reachable only on externally-connectable origins (http://localhost/*) and
+// only when the extension is installed — otherwise every function reports
+// "absent" and the manual Stage 1 flow runs unchanged. Responses are
+// validated with the SAME hand-rolled guard the extension ships, so the wire
+// protocol has one definition and one validator on both ends. Memory-only by
+// construction: nothing here is written to any storage.
+
+import { validateBridgeResponse } from '@/extension/guards.js';
+
+/** Pinned by the manifest `key`; the user never types an extension ID. */
+export const EXTENSION_ID = 'cipchfieoicnnnigeibbdpppgjenlilo';
+
+export type AssistedProfileFields = Partial<
+  Record<'first_name' | 'last_name' | 'email' | 'city' | 'state', string>
+>;
+
+export type AssistedRunResult =
+  | {
+      ok: true;
+      found: boolean;
+      profileUrl: string;
+      evidence: Array<{ label: string; dataUrl: string }>;
+      pausedFor: string[];
+      captureBlocked: boolean;
+    }
+  | { ok: false; error: string };
+
+interface ChromeRuntime {
+  sendMessage(
+    extensionId: string,
+    message: unknown,
+    callback: (response: unknown) => void
+  ): unknown;
+  lastError?: { message?: string };
+}
+
+function getRuntime(): ChromeRuntime | null {
+  const chrome = (window as unknown as { chrome?: { runtime?: ChromeRuntime } }).chrome;
+  const runtime = chrome?.runtime;
+  return runtime && typeof runtime.sendMessage === 'function' ? runtime : null;
+}
+
+function send(message: unknown): Promise<unknown> {
+  const runtime = getRuntime();
+  if (!runtime) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      runtime.sendMessage(EXTENSION_ID, message, (response) => {
+        // lastError must be read inside the callback or Chrome reports a leak
+        const err = runtime.lastError;
+        resolve(err ? { __error: err.message ?? 'extension_error' } : response);
+      });
+    } catch (err) {
+      resolve({ __error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+}
+
+/**
+ * The broker ids this extension build can assist with (computed from its own
+ * spec table — never hardcoded here), or null when it is absent/unreachable.
+ * Drives whether the assisted button renders at all.
+ */
+export async function getSupportedBrokers(): Promise<string[] | null> {
+  if (!getRuntime()) return null;
+  const pong = validateBridgeResponse(await send({ v: 1, type: 'ping' }));
+  if (!pong || pong.type !== 'pong') return null;
+  return pong.brokers;
+}
+
+/**
+ * Runs one broker flow in a tab and returns its guard-validated result.
+ * Never throws: every failure comes back as { ok: false, error } so the modal
+ * can degrade to the manual flow instead of getting stuck.
+ */
+export async function runAssistedCheck(
+  brokerId: string,
+  mode: 'scan' | 'opt_out',
+  profile: AssistedProfileFields | null
+): Promise<AssistedRunResult> {
+  if (!getRuntime()) return { ok: false, error: 'extension_absent' };
+
+  // Only non-empty fields travel; the flow skips blanks (optional fields).
+  const fields: Record<string, string> = {};
+  for (const key of ['first_name', 'last_name', 'email', 'city', 'state']) {
+    const value = profile?.[key as keyof AssistedProfileFields]?.trim();
+    if (value) fields[key] = value;
+  }
+
+  const resp = validateBridgeResponse(await send({ v: 1, type: 'run', brokerId, mode, fields }));
+  if (!resp || resp.type !== 'result') return { ok: false, error: 'invalid_response' };
+  if (!resp.ok) return { ok: false, error: resp.error };
+  // The guard already proved these fields exist and have the right types.
+  return {
+    ok: true,
+    found: resp.found,
+    profileUrl: resp.profileUrl,
+    evidence: resp.evidence,
+    pausedFor: resp.pausedFor,
+    captureBlocked: resp.captureBlocked,
+  };
+}

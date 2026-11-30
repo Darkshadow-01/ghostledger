@@ -9,9 +9,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "test": "tsx --test 'server/*.test.ts' 'src/**/*.test.ts'",
+    "test": "tsx --test 'server/*.test.ts' 'src/**/*.test.ts' 'extension/**/*.test.ts'",
     "lint": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit",
-    "security:scan": "tsx server/scan.ts"
+    "security:scan": "tsx server/scan.ts",
+    "eval:extension": "tsx extension/evals/eval-browser.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist-mono": "^5.3.0",
