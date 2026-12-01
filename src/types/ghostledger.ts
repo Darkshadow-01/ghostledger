@@ -24,7 +24,7 @@ export type BrokerCategory =
   | 'social_platform'
   | 'search_engine';
 
-export type SpecVerificationStatus = 'verified' | 'pending_inspection' | 'custom';
+export type SpecVerificationStatus = 'verified' | 'pending_inspection' | 'retired' | 'custom';
 
 export type Jurisdiction = 'ccpa' | 'gdpr' | 'pdpa';
 
@@ -124,7 +124,8 @@ export type AuditAction =
   | 'exposure_suppressed'
   | 'custom_broker_added'
   | 'custom_broker_updated'
-  | 'custom_broker_deleted';
+  | 'custom_broker_deleted'
+  | 'vault_restored';
 
 export interface AuditEntry {
   seq: number;

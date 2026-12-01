@@ -123,12 +123,12 @@ async function main(): Promise<void> {
     await page.locator('button[type="submit"]:has-text("Save & Continue to Dashboard")').click();
 
     // --- 2. dashboard: risk card + pending toggle default OFF --------------------
-    step('dashboard: risk score card renders, pending_inspection toggle defaults OFF');
+    step('dashboard: risk score card renders, unverified/retired toggle defaults OFF');
     const riskCard = page.locator('section[aria-label="Exposure risk score"]');
     await riskCard.waitFor();
     await riskCard.getByText('Unified Exposure Risk Score').waitFor();
     await riskCard.getByText('4×A', { exact: false }).waitFor(); // RISK_FORMULA present
-    const toggle = page.locator('button[aria-pressed]:has-text("unverified / pending inspection")');
+    const toggle = page.locator('button[aria-pressed]:has-text("unverified & retired")');
     await toggle.waitFor();
     assert.equal(
       await toggle.getAttribute('aria-pressed'),

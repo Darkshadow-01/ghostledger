@@ -5,6 +5,7 @@
     changeLocalPassword,
     deleteCustomBroker,
     mutateBrokerState,
+    restoreVaultFromZip,
     rotateRecoveryKey,
     saveExposureInVault,
     saveProfileInVault,
@@ -311,6 +312,18 @@
     // enabling while already overdue schedules immediately.
     await syncVaultNow(session, { recheckAlertsEnabled: enabled });
     recheckAlertsEnabled = enabled;
+  }
+
+  // --- Backup ZIP restore (Stage 2.7 Wave A) ---------------------------------------
+  async function handleRestoreBackup(
+    bytes: Uint8Array,
+    password: string,
+    confirmationText: string
+  ): Promise<void> {
+    if (!session) return;
+    // Throws (bad password / invalid archive) without touching the session;
+    // on success the whole session reference is swapped to the restored vault.
+    session = await restoreVaultFromZip(session, bytes, { password, confirmationText });
   }
 
   function handleLaunchFlow(brokerId: string, mode: 'scan' | 'opt_out') {
@@ -683,6 +696,7 @@
           }}
           recheckAlertsEnabled={recheckAlertsEnabled}
           onSetRecheckAlerts={handleSetRecheckAlerts}
+          onRestoreBackup={handleRestoreBackup}
         />
       {/if}
     </main>

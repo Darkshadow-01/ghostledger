@@ -232,7 +232,9 @@
         GhostLedger never bypasses CAPTCHAs or auto-submits forms.
         {spec.spec_status === 'pending_inspection'
           ? ` This broker is Pending Inspection — open ${spec.name}'s official portal below, locate its opt-out or privacy request link, complete the step, and attach proof.`
-          : ` Open the official ${spec.name} page below, complete any challenge or submission, attach proof, and confirm.`}
+          : spec.spec_status === 'retired'
+            ? ` This broker is Retired — its opt-out endpoint is no longer operational, so this run is manual-only; open the official ${spec.name} page below, complete any available challenge or submission, attach proof, and confirm.`
+            : ` Open the official ${spec.name} page below, complete any challenge or submission, attach proof, and confirm.`}
       </p>
 
       <div class="mt-4 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5">

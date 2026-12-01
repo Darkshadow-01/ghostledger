@@ -12,7 +12,8 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-function crc32(bytes: Uint8Array): number {
+/** Exported for the restore-side reader (Stage 2.7); the table stays module-private. */
+export function crc32(bytes: Uint8Array): number {
   let c = 0xffffffff;
   for (let i = 0; i < bytes.length; i += 1) {
     c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
@@ -142,6 +143,11 @@ export function exportVaultZipBundle(vault: VaultData, account: AccountRecord): 
     sha256: string;
     taken_at: number;
     archive_path: string;
+    // Stage 2.7: carried so a restore can rebuild EvidenceItem without guesses.
+    // Older archives omit them; the importer falls back to the path extension.
+    file_name: string;
+    mime_type: string;
+    note: string;
   }> = [];
 
   for (const rec of Object.values(vault.records)) {
@@ -159,6 +165,9 @@ export function exportVaultZipBundle(vault: VaultData, account: AccountRecord): 
         sha256: ev.sha256,
         taken_at: ev.taken_at,
         archive_path: archivePath,
+        file_name: ev.file_name,
+        mime_type: ev.mime_type,
+        note: ev.note,
       });
       entries.push({
         name: archivePath,
@@ -188,6 +197,7 @@ export function exportVaultZipBundle(vault: VaultData, account: AccountRecord): 
       confirmed_at: r.confirmed_at,
       recheck_due: r.recheck_due,
       last_checked_at: r.last_checked_at,
+      updated_at: r.updated_at,
     })),
     // Definitions ride along with the records, or the archive would restore
     // custom-broker records whose broker no longer exists. Absent key (legacy

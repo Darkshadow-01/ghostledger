@@ -136,6 +136,8 @@
 
     const brokerItems: CommandItem[] = [];
     for (const spec of specs) {
+      // Retired brokers are hidden from the launcher: there is nothing to run.
+      if (spec.spec_status === 'retired') continue;
       const rec = records[spec.id];
       const stateLabel = rec ? formatStateLabel(rec.state) : 'Not scanned';
       const catLabel = CATEGORY_LABELS[spec.category];

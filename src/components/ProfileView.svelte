@@ -35,6 +35,7 @@
     saveAutoLockMinutes,
   } from '../lib/auto-lock';
   import { exportVaultZipBundle } from '../lib/zip';
+  import { parseRestoreArchive } from '../lib/zip-import';
   import { triggerBlobDownload } from '../lib/evidence-helper';
   import SkeletonLoader from './SkeletonLoader.svelte';
 
@@ -74,6 +75,7 @@
     onOpenWipeModal,
     recheckAlertsEnabled,
     onSetRecheckAlerts,
+    onRestoreBackup,
   }: {
     session: UnlockedSession;
     theme: 'dark' | 'light';
@@ -84,6 +86,7 @@
     onOpenWipeModal: () => void;
     recheckAlertsEnabled: boolean;
     onSetRecheckAlerts: (enabled: boolean) => Promise<void>;
+    onRestoreBackup: (bytes: Uint8Array, password: string, confirmationText: string) => Promise<void>;
   } = $props();
 
   const existing = $derived(session.vault.profile);
@@ -373,6 +376,74 @@
   function handleExportZip() {
     const zipBytes = exportVaultZipBundle(session.vault, session.account);
     triggerBlobDownload(zipBytes, 'ghostledger-export.zip', 'application/zip');
+  }
+
+  // --- Restore from Backup ZIP (Stage 2.7 Wave A) ------------------------------------
+  // Preview parses first (same full validation as the restore itself), so a bad
+  // archive is rejected before the password prompt.
+  let restoreBytes = $state<Uint8Array | null>(null);
+  let restorePreview = $state<{ brokers: number; evidence: number; audit: number; customs: number } | null>(
+    null
+  );
+  let restorePassword = $state('');
+  let restoreConfirm = $state('');
+  let restoreBusy = $state(false);
+  let restoreError = $state<string | null>(null);
+  let restoreDone = $state(false);
+
+  async function handleRestoreFile(e: Event): Promise<void> {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    restoreBytes = null;
+    restorePreview = null;
+    restoreError = null;
+    restoreDone = false;
+    restorePassword = '';
+    restoreConfirm = '';
+    if (!file) return;
+    if (file.size > 4_000_000) {
+      restoreError = 'Backup ZIP must be 4 MB or smaller.';
+      input.value = '';
+      return;
+    }
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const parsed = await parseRestoreArchive(bytes, { accountEmail: session.account.email });
+      let evidence = 0;
+      for (const record of Object.values(parsed.records)) evidence += record.evidence.length;
+      restoreBytes = bytes;
+      restorePreview = {
+        brokers: Object.keys(parsed.records).length,
+        evidence,
+        audit: parsed.audit_log.length,
+        customs: parsed.custom_brokers.length,
+      };
+    } catch (err) {
+      restoreError = err instanceof Error ? err.message : String(err);
+    } finally {
+      input.value = ''; // allow re-selecting the same file
+    }
+  }
+
+  async function handleRestoreSubmit(): Promise<void> {
+    if (!restoreBytes) return;
+    restoreError = null;
+    restoreDone = false;
+    restoreBusy = true;
+    try {
+      await onRestoreBackup(restoreBytes, restorePassword, restoreConfirm);
+      restoreDone = true;
+      restoreBytes = null;
+      restorePreview = null;
+      restorePassword = '';
+      restoreConfirm = '';
+      // The restored profile may differ: re-hydrate the one-shot city/state/alias fields.
+      locationHydrated = false;
+    } catch (err) {
+      restoreError = err instanceof Error ? err.message : String(err);
+    } finally {
+      restoreBusy = false;
+    }
   }
 
   const navPanes: Array<{ id: SettingsPane; label: string }> = [
@@ -1233,6 +1304,86 @@
             <Download class="w-3.5 h-3.5" aria-hidden="true" />
             <span>Export ZIP</span>
           </button>
+        </div>
+
+        <!-- Restore from Backup ZIP -->
+        <div class="flex flex-col gap-3 p-5" data-testid="restore-zip-card">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="max-w-md">
+              <div class="text-sm font-medium text-[var(--text-primary)]">Restore from Backup ZIP</div>
+              <p class="mt-1 text-xs text-[var(--warning-text)]">
+                Replaces the entire vault with the archive contents after password confirmation.
+                Entry bounds, evidence SHA-256 and the audit hash chain are verified before
+                anything is written.
+              </p>
+            </div>
+            <label
+              class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] whitespace-nowrap shrink-0 active:scale-[0.97]"
+            >
+              <RefreshCw class="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Choose ZIP…</span>
+              <input
+                type="file"
+                accept=".zip,application/zip"
+                data-testid="restore-zip-input"
+                class="sr-only"
+                onchange={handleRestoreFile}
+              />
+            </label>
+          </div>
+
+          {#if restoreError}
+            <p class="text-xs text-[var(--error-text)]" role="alert" data-testid="restore-error">
+              {restoreError}
+            </p>
+          {/if}
+          {#if restoreDone}
+            <p class="text-xs text-[var(--success-text)]" data-testid="restore-success">
+              Restore complete — the vault now matches the backup archive.
+            </p>
+          {/if}
+
+          {#if restorePreview}
+            <div class="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+              <p class="text-xs font-medium text-[var(--text-primary)]" data-testid="restore-preview">
+                {restorePreview.brokers} broker records · {restorePreview.evidence} evidence files ·
+                {restorePreview.audit} audit entries · {restorePreview.customs} custom brokers
+              </p>
+              <p class="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                Matches account {session.account.email}. Restoring overwrites your current vault.
+              </p>
+              <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Account password"
+                  aria-label="Account password to confirm restore"
+                  bind:value={restorePassword}
+                  data-testid="restore-password"
+                  class="min-h-[40px] flex-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                />
+                <input
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Type RESTORE to confirm"
+                  aria-label="Type RESTORE to confirm"
+                  bind:value={restoreConfirm}
+                  data-testid="restore-confirm"
+                  class="min-h-[40px] flex-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                />
+                <button
+                  type="button"
+                  disabled={restoreBusy || restoreConfirm.trim() !== 'RESTORE'}
+                  onclick={() => void handleRestoreSubmit()}
+                  data-testid="restore-submit"
+                  class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2 text-xs font-medium text-[var(--danger-text)] hover:opacity-90 whitespace-nowrap active:scale-[0.97] disabled:opacity-50"
+                >
+                  <RefreshCw class="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{restoreBusy ? 'Restoring…' : 'Restore & Overwrite'}</span>
+                </button>
+              </div>
+            </div>
+          {/if}
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-4 p-5">

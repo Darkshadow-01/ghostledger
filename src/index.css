@@ -26,6 +26,8 @@
   --danger-icon: #dc2626;
   --danger-bg: rgba(220, 38, 38, 0.08);
   --danger-border: rgba(220, 38, 38, 0.25);
+  /* Alias: role="alert" error copy has used --error-text since Stage 2.5 without a definition. */
+  --error-text: #dc2626;
   --success-text: #047857;
   --success-bg: rgba(5, 150, 105, 0.09);
   --warning-text: #b45309;
@@ -62,6 +64,7 @@
   --danger-icon: #ef4444;
   --danger-bg: rgba(239, 68, 68, 0.12);
   --danger-border: rgba(239, 68, 68, 0.28);
+  --error-text: #f87171;
   --success-text: #34d399;
   --success-bg: rgba(52, 211, 153, 0.11);
   --warning-text: #fbbf24;

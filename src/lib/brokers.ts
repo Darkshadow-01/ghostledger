@@ -1,4 +1,10 @@
-import type { BrokerCategory, BrokerSpec, FlowType, ProfileFieldValues } from '../types/ghostledger';
+import type {
+  BrokerCategory,
+  BrokerSpec,
+  FlowType,
+  ProfileFieldValues,
+  SpecVerificationStatus,
+} from '../types/ghostledger';
 
 export const CATEGORY_LABELS: Record<BrokerCategory, string> = {
   people_search: 'People Search',
@@ -181,6 +187,12 @@ function catalogSpec(params: {
   recheck_days?: number;
   requires_captcha?: boolean;
   requires_email_verification?: boolean;
+  // Stage 2.7 Wave B: every row must pass an audited status, opt-out URL and
+  // dated note; the pending defaults exist only so an unaudited addition fails
+  // the brokers.test.ts invariants instead of shipping silently.
+  spec_status?: SpecVerificationStatus;
+  opt_out_url?: string;
+  notes?: string;
 }): BrokerSpec {
   const id = params.domain.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const base = `https://${params.domain}`;
@@ -193,85 +205,91 @@ function catalogSpec(params: {
     id,
     name: params.name,
     category: params.category,
-    spec_status: 'pending_inspection',
+    spec_status: params.spec_status ?? 'pending_inspection',
     region: 'US',
     url_base: base,
     search_url: base,
-    opt_out_url: base,
+    opt_out_url: params.opt_out_url ?? base,
     flow_type: params.flow_type ?? 'web_form',
     recheck_days: params.recheck_days ?? 90,
     requires_captcha: params.requires_captcha ?? true,
     requires_email_verification: params.requires_email_verification ?? true,
     required_fields: params.required_fields ?? defaultFields,
-    notes: `Pending live selector inspection (${params.domain}). Open official portal, locate Do-Not-Sell / Opt-Out link, and attach local SHA-256 receipt proof.`,
+    notes:
+      params.notes ??
+      `Pending live selector inspection (${params.domain}). Open official portal, locate Do-Not-Sell / Opt-Out link, and attach local SHA-256 receipt proof.`,
   };
 }
 
-const PENDING_INSPECTION_BROKERS: BrokerSpec[] = [
-  // People Search (27 new)
-  catalogSpec({ domain: 'addresses.com', name: 'Addresses.com', category: 'people_search' }),
-  catalogSpec({ domain: 'addresssearch.com', name: 'AddressSearch', category: 'people_search' }),
-  catalogSpec({ domain: 'advancedpeoplesearch.com', name: 'AdvancedPeopleSearch', category: 'people_search' }),
-  catalogSpec({ domain: 'allpeople.com', name: 'AllPeople', category: 'people_search' }),
-  catalogSpec({ domain: 'anywho.com', name: 'AnyWho', category: 'people_search' }),
-  catalogSpec({ domain: 'checkpeople.com', name: 'CheckPeople', category: 'people_search' }),
-  catalogSpec({ domain: 'classmates.com', name: 'Classmates', category: 'people_search', flow_type: 'email_verify' }),
-  catalogSpec({ domain: 'cocofinder.com', name: 'CocoFinder', category: 'people_search' }),
-  catalogSpec({ domain: 'contacts411.com', name: 'Contacts411', category: 'people_search' }),
-  catalogSpec({ domain: 'easypeoplesearch.com', name: 'EasyPeopleSearch', category: 'people_search' }),
-  catalogSpec({ domain: 'fastpeoplesearch.info', name: 'FastPeopleSearch.info', category: 'people_search', flow_type: 'profile_url', recheck_days: 60 }),
-  catalogSpec({ domain: 'fastpeoplesearch.io', name: 'FastPeopleSearch.io', category: 'people_search', flow_type: 'profile_url', recheck_days: 60 }),
-  catalogSpec({ domain: 'findpeoplefast.net', name: 'FindPeopleFast', category: 'people_search' }),
-  catalogSpec({ domain: 'findpeoplesearch.com', name: 'FindPeopleSearch', category: 'people_search' }),
-  catalogSpec({ domain: 'freepeopledirectory.com', name: 'FreePeopleDirectory', category: 'people_search' }),
-  catalogSpec({ domain: 'freepeoplesearch.com', name: 'FreePeopleSearch', category: 'people_search' }),
-  catalogSpec({ domain: 'freepeoplesearch.io', name: 'FreePeopleSearch.io', category: 'people_search' }),
-  catalogSpec({ domain: 'gladiknow.com', name: 'GladIKnow', category: 'people_search' }),
-  catalogSpec({ domain: 'golookup.com', name: 'GoLookup', category: 'people_search' }),
-  catalogSpec({ domain: 'goodsearch.com', name: 'GoodSearch', category: 'people_search' }),
-  catalogSpec({ domain: 'greatpeoplesearch.com', name: 'GreatPeopleSearch', category: 'people_search' }),
-  catalogSpec({ domain: 'greypages.com', name: 'GreyPages', category: 'people_search' }),
-  catalogSpec({ domain: 'familytreenow.com', name: 'FamilyTreeNow', category: 'people_search', flow_type: 'captcha_gate' }),
-  catalogSpec({ domain: 'instantcheckmate.com', name: 'InstantCheckmate', category: 'people_search', flow_type: 'email_verify' }),
-  catalogSpec({ domain: 'radaris.com', name: 'Radaris', category: 'people_search', flow_type: 'email_verify' }),
-  catalogSpec({ domain: 'truthfinder.com', name: 'TruthFinder', category: 'people_search', flow_type: 'email_verify' }),
-  catalogSpec({ domain: 'privateeye.com', name: 'PrivateEye', category: 'people_search' }),
+// Stage 2.7 Wave B audit (2026-12-01): every row below is now honestly
+// `verified` (opt-out surface content-confirmed or independently documented)
+// or `retired` (dead/parked/seized/no opt-out surface/bot-walled without a
+// corroborating URL). Notes carry the dated evidence; brokers.test.ts pins it.
+const AUDITED_CATALOG_BROKERS: BrokerSpec[] = [
+  // People Search (27)
+  catalogSpec({ domain: 'addresses.com', name: 'Addresses.com', category: 'people_search', spec_status: 'verified', opt_out_url: 'https://www.intelius.com/privacy-center/', notes: 'Reviewed 2026-12-01: site alive; official footer links the Intelius Privacy Center (Right to Opt Out / Delete) it operates under.' }),
+  catalogSpec({ domain: 'addresssearch.com', name: 'AddressSearch', category: 'people_search', spec_status: 'verified', opt_out_url: 'https://www.addresssearch.com/add-update-remove.php', notes: 'Reviewed 2026-12-01: live Add/Update/Remove record form (HTTP 200).' }),
+  catalogSpec({ domain: 'advancedpeoplesearch.com', name: 'AdvancedPeopleSearch', category: 'people_search', spec_status: 'retired', opt_out_url: 'https://advancedpeoplesearch.com/opt-out', notes: 'Retired 2026-12-01: unreachable — connection timed out on two consecutive probes.' }),
+  catalogSpec({ domain: 'allpeople.com', name: 'AllPeople', category: 'people_search', spec_status: 'retired', opt_out_url: 'https://allpeople.com/opt-out', notes: 'Retired 2026-12-01: Cloudflare-walled to automated clients; no corroborating opt-out URL found.' }),
+  catalogSpec({ domain: 'anywho.com', name: 'AnyWho', category: 'people_search', spec_status: 'verified', opt_out_url: 'https://anywho.com/optout', notes: 'Reviewed 2026-12-01: /optout 302-redirects to the live Spokeo suppression form (HTTP 200).' }),
+  catalogSpec({ domain: 'checkpeople.com', name: 'CheckPeople', category: 'people_search', spec_status: 'verified', opt_out_url: 'https://checkpeople.com/opt-out', notes: 'Reviewed 2026-12-01: /opt-out serves the PeopleConnect Suppression Center form (content confirmed).' }),
+  catalogSpec({ domain: 'classmates.com', name: 'Classmates', category: 'people_search', flow_type: 'email_verify', spec_status: 'retired', opt_out_url: 'https://classmates.com/opt-out', notes: 'Retired 2026-12-01: alive, but /opt-out returns the site\'s own 404 and the support request form blocks automated access — no confirmable opt-out surface.' }),
+  catalogSpec({ domain: 'cocofinder.com', name: 'CocoFinder', category: 'people_search', spec_status: 'retired', opt_out_url: 'https://cocofinder.com/opt-out', notes: 'Retired 2026-12-01: Cloudflare-blocked (403) on direct and proxied probes; no corroborating opt-out URL found.' }),
+  catalogSpec({ domain: 'contacts411.com', name: 'Contacts411', category: 'people_search', spec_status: 'retired', opt_out_url: 'https://contacts411.com/optOut', notes: 'Retired 2026-12-01: NXDOMAIN — domain no longer resolves (last-known /optOut documented in Wayback, 2020-10-20).' }),
+  catalogSpec({ domain: 'easypeoplesearch.com', name: 'EasyPeopleSearch', category: 'people_search', spec_status: 'retired', opt_out_url: 'https://easypeoplesearch.com/opt-out', notes: 'Retired 2026-12-01: Cloudflare-walled to automated clients; no corroborating opt-out URL found.' }),
+  catalogSpec({ domain: 'fastpeoplesearch.info', name: 'FastPeopleSearch.info', category: 'people_search', flow_type: 'profile_url', recheck_days: 60, spec_status: 'retired', opt_out_url: 'https://fastpeoplesearch.info/optout', notes: 'Retired 2026-12-01: NXDOMAIN — domain no longer resolves (last-known /optout documented in Wayback, 2025-03-18).' }),
+  catalogSpec({ domain: 'fastpeoplesearch.io', name: 'FastPeopleSearch.io', category: 'people_search', flow_type: 'profile_url', recheck_days: 60, spec_status: 'retired', opt_out_url: 'https://fastpeoplesearch.io/opt-out', notes: 'Retired 2026-12-01: unreachable — connection timed out on two consecutive probes; no opt-out URL could be corroborated.' }),
+  catalogSpec({ domain: 'findpeoplefast.net', name: 'FindPeopleFast', category: 'people_search', spec_status: 'retired', opt_out_url: 'https://findpeoplefast.net/opt-out', notes: 'Retired 2026-12-01: Cloudflare-walled to automated clients; no corroborating opt-out URL found.' }),
+  catalogSpec({ domain: 'findpeoplesearch.com', name: 'FindPeopleSearch', category: 'people_search', spec_status: 'retired', opt_out_url: 'https://findpeoplesearch.com/optout', notes: 'Retired 2026-12-01: parked — /optout serves a domain-lander redirect, not an opt-out form.' }),
+  catalogSpec({ domain: 'freepeopledirectory.com', name: 'FreePeopleDirectory', category: 'people_search', spec_status: 'verified', opt_out_url: 'https://freepeopledirectory.com/optout', notes: 'Reviewed 2026-12-01: /optout serves the live "Opt Out" page (HTTP 200).' }),
+  catalogSpec({ domain: 'freepeoplesearch.com', name: 'FreePeopleSearch', category: 'people_search', spec_status: 'retired', opt_out_url: 'https://freepeoplesearch.com/opt-out', notes: 'Retired 2026-12-01: Cloudflare-blocked (403) on direct and proxied probes; no corroborating opt-out URL found.' }),
+  catalogSpec({ domain: 'freepeoplesearch.io', name: 'FreePeopleSearch.io', category: 'people_search', spec_status: 'verified', opt_out_url: 'https://freepeoplesearch.io/optout', notes: 'Reviewed 2026-12-01: live site Cloudflare-walled; /optout form independently documented in Wayback (16 captures, latest 2026-07-14).' }),
+  catalogSpec({ domain: 'gladiknow.com', name: 'GladIKnow', category: 'people_search', spec_status: 'verified', opt_out_url: 'https://gladiknow.com/opt-out', notes: 'Reviewed 2026-12-01: /opt-out serves the "Data Privacy Center" removal form (content confirmed).' }),
+  catalogSpec({ domain: 'golookup.com', name: 'GoLookup', category: 'people_search', spec_status: 'retired', opt_out_url: 'https://golookup.com/opt-out', notes: 'Retired 2026-12-01: domain parked after Atlas Data Privacy court transfer — service no longer operable.' }),
+  catalogSpec({ domain: 'goodsearch.com', name: 'GoodSearch', category: 'people_search', spec_status: 'verified', opt_out_url: 'https://www.goodsearch.com/do-not-sell-my-info', notes: 'Reviewed 2026-12-01: official footer "Do Not Sell My Info" link confirmed on the live homepage.' }),
+  catalogSpec({ domain: 'greatpeoplesearch.com', name: 'GreatPeopleSearch', category: 'people_search', spec_status: 'retired', opt_out_url: 'https://greatpeoplesearch.com/opt-out', notes: 'Retired 2026-12-01: Cloudflare-walled to automated clients; no corroborating opt-out URL found.' }),
+  catalogSpec({ domain: 'greypages.com', name: 'GreyPages', category: 'people_search', spec_status: 'retired', opt_out_url: 'https://greypages.com/opt-out', notes: 'Retired 2026-12-01: parked — serves a GoDaddy for-sale page.' }),
+  catalogSpec({ domain: 'familytreenow.com', name: 'FamilyTreeNow', category: 'people_search', flow_type: 'captcha_gate', spec_status: 'verified', opt_out_url: 'https://familytreenow.com/do-not-sell', notes: 'Reviewed 2026-12-01: official footer /do-not-sell link confirmed on the live site (serves a bot-test to automated clients).' }),
+  catalogSpec({ domain: 'instantcheckmate.com', name: 'InstantCheckmate', category: 'people_search', flow_type: 'email_verify', spec_status: 'verified', opt_out_url: 'https://instantcheckmate.com/opt-out/', notes: 'Reviewed 2026-12-01: /opt-out/ serves the PeopleConnect Suppression Center form (content confirmed).' }),
+  catalogSpec({ domain: 'radaris.com', name: 'Radaris', category: 'people_search', flow_type: 'email_verify', spec_status: 'retired', opt_out_url: 'https://radaris.com/opt-out', notes: 'Retired 2026-12-01: captcha/Cloudflare-walled even through a text proxy; no corroborating opt-out URL found.' }),
+  catalogSpec({ domain: 'truthfinder.com', name: 'TruthFinder', category: 'people_search', flow_type: 'email_verify', spec_status: 'verified', opt_out_url: 'https://truthfinder.com/opt-out/', notes: 'Reviewed 2026-12-01: /opt-out/ serves the PeopleConnect Suppression Center form (content confirmed).' }),
+  catalogSpec({ domain: 'privateeye.com', name: 'PrivateEye', category: 'people_search', spec_status: 'retired', opt_out_url: 'https://privateeye.com/opt-out', notes: 'Retired 2026-12-01: soft-404 — site alive, but /opt-out renders a client-side "404 Page Not Found" route; no opt-out surface.' }),
 
   // Reverse Phone & Contact Lookup (11)
-  catalogSpec({ domain: 'americaphonebook.com', name: 'AmericaPhoneBook', category: 'reverse_phone' }),
-  catalogSpec({ domain: 'callersmart.com', name: 'CallerSmart', category: 'reverse_phone', flow_type: 'email_verify' }),
-  catalogSpec({ domain: 'emailtracer.com', name: 'EmailTracer', category: 'reverse_phone', flow_type: 'email_verify' }),
-  catalogSpec({ domain: 'goreversephone.com', name: 'GoReversePhone', category: 'reverse_phone' }),
-  catalogSpec({ domain: 'numlookup.com', name: 'NumLookup', category: 'reverse_phone', flow_type: 'captcha_gate' }),
-  catalogSpec({ domain: 'privatenumberchecker.com', name: 'PrivateNumberChecker', category: 'reverse_phone' }),
-  catalogSpec({ domain: 'reversephonecheck.com', name: 'ReversePhoneCheck', category: 'reverse_phone' }),
-  catalogSpec({ domain: 'revealname.com', name: 'RevealName', category: 'reverse_phone' }),
-  catalogSpec({ domain: 'revealphoneowner.com', name: 'RevealPhoneOwner', category: 'reverse_phone' }),
-  catalogSpec({ domain: 'spydialer.com', name: 'SpyDialer', category: 'reverse_phone', flow_type: 'captcha_gate' }),
-  catalogSpec({ domain: 'usphonebook.com', name: 'USPhoneBook', category: 'reverse_phone', flow_type: 'captcha_gate' }),
+  catalogSpec({ domain: 'americaphonebook.com', name: 'AmericaPhoneBook', category: 'reverse_phone', spec_status: 'retired', opt_out_url: 'https://americaphonebook.com/opt-out', notes: 'Retired 2026-12-01: Cloudflare-walled to automated clients; no corroborating opt-out URL found.' }),
+  catalogSpec({ domain: 'callersmart.com', name: 'CallerSmart', category: 'reverse_phone', flow_type: 'email_verify', spec_status: 'verified', opt_out_url: 'https://callersmart.com/opt-out', notes: 'Reviewed 2026-12-01: /opt-out serves full removal instructions and form (content confirmed).' }),
+  catalogSpec({ domain: 'emailtracer.com', name: 'EmailTracer', category: 'reverse_phone', flow_type: 'email_verify', spec_status: 'retired', opt_out_url: 'https://emailtracer.com/optout', notes: 'Retired 2026-12-01: NXDOMAIN — domain no longer resolves (last-known /optout documented in Wayback, 2025-01-01).' }),
+  catalogSpec({ domain: 'goreversephone.com', name: 'GoReversePhone', category: 'reverse_phone', spec_status: 'retired', opt_out_url: 'https://goreversephone.com/opt-out', notes: 'Retired 2026-12-01: domain parked after Privacy Bee seizure notice — service offline.' }),
+  catalogSpec({ domain: 'numlookup.com', name: 'NumLookup', category: 'reverse_phone', flow_type: 'captcha_gate', spec_status: 'retired', opt_out_url: 'https://numlookup.com/opt-out', notes: 'Retired 2026-12-01: alive, but only a privacy policy — no opt-out form or removal endpoint exposed.' }),
+  catalogSpec({ domain: 'privatenumberchecker.com', name: 'PrivateNumberChecker', category: 'reverse_phone', spec_status: 'retired', opt_out_url: 'https://privatenumberchecker.com/opt-out', notes: 'Retired 2026-12-01: unreachable — connection timed out on two consecutive probes.' }),
+  catalogSpec({ domain: 'reversephonecheck.com', name: 'ReversePhoneCheck', category: 'reverse_phone', spec_status: 'retired', opt_out_url: 'https://reversephonecheck.com/optout/', notes: 'Retired 2026-12-01: NXDOMAIN — domain no longer resolves (last-known /optout documented in Wayback, 2025-07-21).' }),
+  catalogSpec({ domain: 'revealname.com', name: 'RevealName', category: 'reverse_phone', spec_status: 'retired', opt_out_url: 'https://revealname.com/opt-out', notes: 'Retired 2026-12-01: seized — Atlas Data Privacy court-order seizure page.' }),
+  catalogSpec({ domain: 'revealphoneowner.com', name: 'RevealPhoneOwner', category: 'reverse_phone', spec_status: 'retired', opt_out_url: 'https://revealphoneowner.com/opt-out', notes: 'Retired 2026-12-01: unreachable — connection timed out on two consecutive probes.' }),
+  catalogSpec({ domain: 'spydialer.com', name: 'SpyDialer', category: 'reverse_phone', flow_type: 'captcha_gate', spec_status: 'verified', opt_out_url: 'https://www.spydialer.com/optout', notes: 'Reviewed 2026-12-01: /optout serves the full opt-out form (HTTP 200).' }),
+  catalogSpec({ domain: 'usphonebook.com', name: 'USPhoneBook', category: 'reverse_phone', flow_type: 'captcha_gate', spec_status: 'verified', opt_out_url: 'https://www.usphonebook.com/opt-out', notes: 'Reviewed 2026-12-01: live site Cloudflare-walled; /opt-out removal form independently documented in Wayback (107 captures, latest 2026-11-06).' }),
 
   // Public, Court & Criminal Records (13)
-  catalogSpec({ domain: 'arrestrecords.com', name: 'ArrestRecords', category: 'public_records' }),
-  catalogSpec({ domain: 'backgroundchecks.com', name: 'BackgroundChecks.com', category: 'public_records', flow_type: 'email_verify' }),
-  catalogSpec({ domain: 'bumper.com', name: 'Bumper', category: 'public_records', flow_type: 'email_verify' }),
-  catalogSpec({ domain: 'courthousedirect.com', name: 'CourthouseDirect', category: 'public_records' }),
-  catalogSpec({ domain: 'criminalrecords.com', name: 'CriminalRecords', category: 'public_records' }),
-  catalogSpec({ domain: 'offenderradar.com', name: 'OffenderRadar', category: 'public_records' }),
-  catalogSpec({ domain: 'publicrecords.com', name: 'PublicRecords.com', category: 'public_records' }),
-  catalogSpec({ domain: 'recordsfinder.com', name: 'RecordsFinder', category: 'public_records' }),
-  catalogSpec({ domain: 'recordspage.org', name: 'RecordsPage', category: 'public_records' }),
-  catalogSpec({ domain: 'searchbug.com', name: 'SearchBug', category: 'public_records', flow_type: 'email_verify' }),
-  catalogSpec({ domain: 'searchpublicrecords.com', name: 'SearchPublicRecords', category: 'public_records' }),
-  catalogSpec({ domain: 'searchquarry.com', name: 'SearchQuarry', category: 'public_records' }),
-  catalogSpec({ domain: 'staterecords.org', name: 'StateRecords.org', category: 'public_records' }),
+  catalogSpec({ domain: 'arrestrecords.com', name: 'ArrestRecords', category: 'public_records', spec_status: 'retired', opt_out_url: 'https://arrestrecords.com/opt-out', notes: 'Retired 2026-12-01: alive, but the homepage exposes no opt-out or do-not-sell link.' }),
+  catalogSpec({ domain: 'backgroundchecks.com', name: 'BackgroundChecks.com', category: 'public_records', flow_type: 'email_verify', spec_status: 'retired', opt_out_url: 'https://backgroundchecks.com/opt-out', notes: 'Retired 2026-12-01: unreachable — failed TLS/timeout on two consecutive probes.' }),
+  catalogSpec({ domain: 'bumper.com', name: 'Bumper', category: 'public_records', flow_type: 'email_verify', spec_status: 'verified', opt_out_url: 'https://bumper.com/svc/optout/search/comprehensive_optouts', notes: 'Reviewed 2026-12-01: official homepage opt-out link discovered; target serves a Cloudflare challenge to automated clients.' }),
+  catalogSpec({ domain: 'courthousedirect.com', name: 'CourthouseDirect', category: 'public_records', spec_status: 'retired', opt_out_url: 'https://courthousedirect.com/opt-out', notes: 'Retired 2026-12-01: alive, but the privacy path returns 403 and no opt-out surface is exposed.' }),
+  catalogSpec({ domain: 'criminalrecords.com', name: 'CriminalRecords', category: 'public_records', spec_status: 'verified', opt_out_url: 'https://www.intelius.com/privacy-center/', notes: 'Reviewed 2026-12-01: site alive; official footer links the Intelius Privacy Center (Right to Opt Out / Delete) it operates under.' }),
+  catalogSpec({ domain: 'offenderradar.com', name: 'OffenderRadar', category: 'public_records', spec_status: 'retired', opt_out_url: 'https://offenderradar.com/opt-out', notes: 'Retired 2026-12-01: alive, but only a privacy policy — no opt-out form or removal endpoint exposed.' }),
+  catalogSpec({ domain: 'publicrecords.com', name: 'PublicRecords.com', category: 'public_records', spec_status: 'retired', opt_out_url: 'https://publicrecords.com/opt-out', notes: 'Retired 2026-12-01: alive, but the homepage exposes no opt-out or do-not-sell link.' }),
+  catalogSpec({ domain: 'recordsfinder.com', name: 'RecordsFinder', category: 'public_records', spec_status: 'verified', opt_out_url: 'https://recordsfinder.com/optout/', notes: 'Reviewed 2026-12-01: /optout/ serves the live privacy-choices page (HTTP 200).' }),
+  catalogSpec({ domain: 'recordspage.org', name: 'RecordsPage', category: 'public_records', spec_status: 'verified', opt_out_url: 'https://recordspage.org/opt-out/', notes: 'Reviewed 2026-12-01: /opt-out/ serves the live removal page (HTTP 200).' }),
+  catalogSpec({ domain: 'searchbug.com', name: 'SearchBug', category: 'public_records', flow_type: 'email_verify', spec_status: 'verified', opt_out_url: 'https://www.searchbug.com/privacy-requests.aspx', notes: 'Reviewed 2026-12-01: /privacy-requests.aspx serves the "Privacy Rights & Consumer Requests Hub" (HTTP 200).' }),
+  catalogSpec({ domain: 'searchpublicrecords.com', name: 'SearchPublicRecords', category: 'public_records', spec_status: 'verified', opt_out_url: 'https://searchpublicrecords.com/help-center/privacy-requests', notes: 'Reviewed 2026-12-01: /help-center/privacy-requests serves the live Personal Information Privacy Requests form (content confirmed).' }),
+  catalogSpec({ domain: 'searchquarry.com', name: 'SearchQuarry', category: 'public_records', spec_status: 'verified', opt_out_url: 'https://www.searchquarry.com/privacy-choices/', notes: 'Reviewed 2026-12-01: /privacy-choices/ serves the live opt-out page (HTTP 200).' }),
+  catalogSpec({ domain: 'staterecords.org', name: 'StateRecords.org', category: 'public_records', spec_status: 'verified', opt_out_url: 'https://staterecords.org/optout', notes: 'Reviewed 2026-12-01: /optout serves the live removal page (HTTP 200).' }),
 
   // Identity, Social & Background Aggregators (6)
-  catalogSpec({ domain: 'idcrawl.com', name: 'IDCrawl', category: 'identity_social', flow_type: 'profile_url' }),
-  catalogSpec({ domain: 'idstrong.com', name: 'IDStrong', category: 'identity_social' }),
-  catalogSpec({ domain: 'idtrue.com', name: 'IDTrue', category: 'identity_social' }),
-  catalogSpec({ domain: 'kidslivesafe.com', name: 'KidsLiveSafe', category: 'identity_social' }),
-  catalogSpec({ domain: 'peekyou.com', name: 'PeekYou', category: 'identity_social', flow_type: 'profile_url' }),
-  catalogSpec({ domain: 'pipl.com', name: 'Pipl', category: 'identity_social', flow_type: 'email_verify' }),
+  catalogSpec({ domain: 'idcrawl.com', name: 'IDCrawl', category: 'identity_social', flow_type: 'profile_url', spec_status: 'verified', opt_out_url: 'https://idcrawl.com/opt-out', notes: 'Reviewed 2026-12-01: live site challenges bots; /opt-out form independently documented in Wayback (24 captures, latest 2026-05-27).' }),
+  catalogSpec({ domain: 'idstrong.com', name: 'IDStrong', category: 'identity_social', spec_status: 'retired', opt_out_url: 'https://idstrong.com/optout/', notes: 'Retired 2026-12-01: service shut — site displays "We Are Currently Rebuilding IDStrong" (last-known /optout documented in Wayback, 2022-01-17).' }),
+  catalogSpec({ domain: 'idtrue.com', name: 'IDTrue', category: 'identity_social', spec_status: 'retired', opt_out_url: 'https://idtrue.com/optout/', notes: 'Retired 2026-12-01: NXDOMAIN — domain no longer resolves (last-known /optout documented in Wayback, 2025-03-11).' }),
+  catalogSpec({ domain: 'kidslivesafe.com', name: 'KidsLiveSafe', category: 'identity_social', spec_status: 'verified', opt_out_url: 'https://kidslivesafe.com/help-center/privacy-requests', notes: 'Reviewed 2026-12-01: /help-center/privacy-requests serves the live privacy request form (content confirmed).' }),
+  catalogSpec({ domain: 'peekyou.com', name: 'PeekYou', category: 'identity_social', flow_type: 'profile_url', spec_status: 'retired', opt_out_url: 'https://peekyou.com/opt-out', notes: 'Retired 2026-12-01: seized — Atlas Data Privacy court-order seizure page.' }),
+  catalogSpec({ domain: 'pipl.com', name: 'Pipl', category: 'identity_social', flow_type: 'email_verify', spec_status: 'verified', opt_out_url: 'https://pipl.com/privacy-center', notes: 'Reviewed 2026-12-01: /privacy-center serves the live privacy/opt-out page (HTTP 200).' }),
 ];
 
 const PLATFORM_AND_SEARCH_SPECS: BrokerSpec[] = [
@@ -328,7 +346,7 @@ const PLATFORM_AND_SEARCH_SPECS: BrokerSpec[] = [
     id: 'duckduckgo',
     name: 'DuckDuckGo',
     category: 'search_engine',
-    spec_status: 'pending_inspection',
+    spec_status: 'retired',
     region: 'Global',
     url_base: 'https://duckduckgo.com',
     search_url: 'https://duckduckgo.com/',
@@ -338,7 +356,7 @@ const PLATFORM_AND_SEARCH_SPECS: BrokerSpec[] = [
     requires_captcha: false,
     requires_email_verification: false,
     required_fields: ['first_name', 'last_name'],
-    notes: 'verify URL — DuckDuckGo has no standalone web de-indexing form; remove exposed pages at source or Bing.',
+    notes: 'Retired 2026-12-01: alive, but no opt-out surface — DuckDuckGo holds no personal records; results are syndicated from Bing (remove at source).',
   },
 
   // Social & Web Platforms (29)
@@ -394,17 +412,17 @@ const PLATFORM_AND_SEARCH_SPECS: BrokerSpec[] = [
     id: 'tiktok',
     name: 'TikTok',
     category: 'social_platform',
-    spec_status: 'pending_inspection',
+    spec_status: 'verified',
     region: 'Global',
     url_base: 'https://www.tiktok.com',
     search_url: 'https://www.tiktok.com/',
-    opt_out_url: 'https://www.tiktok.com/login',
+    opt_out_url: 'https://www.tiktok.com/privacy/overview/en',
     flow_type: 'web_form',
     recheck_days: 90,
     requires_captcha: false,
     requires_email_verification: true,
     required_fields: ['email'],
-    notes: 'verify URL — TikTok deletion is initiated via Profile > Settings and privacy > Account > Deactivate or delete.',
+    notes: 'Reviewed 2026-12-01: TikTok Privacy Center (/privacy/overview/en) content-confirmed; account deletion under Settings > Account (in-app).',
   },
   {
     id: 'linkedin',
@@ -490,17 +508,17 @@ const PLATFORM_AND_SEARCH_SPECS: BrokerSpec[] = [
     id: 'discord',
     name: 'Discord',
     category: 'social_platform',
-    spec_status: 'pending_inspection',
+    spec_status: 'verified',
     region: 'Global',
     url_base: 'https://discord.com',
     search_url: 'https://discord.com/app',
-    opt_out_url: 'https://support.discord.com/',
+    opt_out_url: 'https://discord.com/privacy-choices',
     flow_type: 'web_form',
     recheck_days: 90,
     requires_captcha: false,
     requires_email_verification: true,
     required_fields: ['email'],
-    notes: 'verify URL — Account deletion lives inside Discord User Settings > My Account > Delete Account.',
+    notes: 'Reviewed 2026-12-01: official /privacy-choices page content-confirmed (Privacy Policy with "How to control your privacy"); account deletion under User Settings > My Account.',
   },
   {
     id: 'telegram',
@@ -538,7 +556,7 @@ const PLATFORM_AND_SEARCH_SPECS: BrokerSpec[] = [
     id: 'threads',
     name: 'Threads',
     category: 'social_platform',
-    spec_status: 'pending_inspection',
+    spec_status: 'verified',
     region: 'Global',
     url_base: 'https://www.threads.net',
     search_url: 'https://www.threads.net/',
@@ -548,13 +566,13 @@ const PLATFORM_AND_SEARCH_SPECS: BrokerSpec[] = [
     requires_captcha: false,
     requires_email_verification: false,
     required_fields: ['email'],
-    notes: 'verify URL — Managed via Threads app Settings > Account > Deactivate or delete profile and Meta Accounts Center.',
+    notes: 'Reviewed 2026-12-01: Threads profile deactivate/delete runs through the official Meta Accounts Center endpoint (shared with the Facebook entry); threads.com/privacy gates to login.',
   },
   {
     id: 'bluesky',
     name: 'Bluesky',
     category: 'social_platform',
-    spec_status: 'pending_inspection',
+    spec_status: 'verified',
     region: 'Global',
     url_base: 'https://bsky.app',
     search_url: 'https://bsky.app/search',
@@ -564,7 +582,7 @@ const PLATFORM_AND_SEARCH_SPECS: BrokerSpec[] = [
     requires_captcha: false,
     requires_email_verification: true,
     required_fields: ['email'],
-    notes: 'verify URL — Bluesky Settings > Account > Delete Account requires password plus email verification code.',
+    notes: 'Reviewed 2026-12-01: bsky.app reachable; account deletion documented at Settings > Account (password plus email verification code).',
   },
   {
     id: 'github',
@@ -810,7 +828,7 @@ const PLATFORM_AND_SEARCH_SPECS: BrokerSpec[] = [
 
 export const BROKER_SPECS: BrokerSpec[] = [
   ...VERIFIED_BROKERS,
-  ...PENDING_INSPECTION_BROKERS,
+  ...AUDITED_CATALOG_BROKERS,
   ...PLATFORM_AND_SEARCH_SPECS,
 ];
 

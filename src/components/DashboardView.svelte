@@ -147,10 +147,13 @@
   });
 
   // Single visible base list: verified + the user's own brokers by default, with
-  // pending-inspection noise hidden. `pendingTotal` counts pending only — a
-  // 'custom' spec is never "unverified", so it must not inflate the toggle.
-  const pendingTotal = $derived(
-    specs.filter((s) => s.spec_status === 'pending_inspection').length
+  // pending-inspection and retired noise hidden. `unverifiedTotal` counts
+  // pending ∪ retired — a 'custom' spec is never "unverified", so it must not
+  // inflate the toggle.
+  const unverifiedTotal = $derived(
+    specs.filter(
+      (s) => s.spec_status === 'pending_inspection' || s.spec_status === 'retired'
+    ).length
   );
   const visibleSpecs = $derived(
     showPending
@@ -184,8 +187,8 @@
       notFound,
       verifiedCount,
       customCount,
-      // What the toggle would reveal: pending specs exist whether or not they are shown.
-      pendingCount: pendingTotal,
+      // What the toggle would reveal: these specs exist whether or not they are shown.
+      unverifiedCount: unverifiedTotal,
     };
   });
 
@@ -313,8 +316,8 @@
       </h1>
       <p class="mt-1 text-sm text-[var(--text-secondary)]">
         {#if showPending}
-          {stats.total} tracked brokers &amp; platforms ({stats.verifiedCount} verified specs · {stats.pendingCount}
-          pending inspection{stats.customCount ? ` · ${stats.customCount} custom` : ''}) · identity
+          {stats.total} tracked brokers &amp; platforms ({stats.verifiedCount} verified specs · {stats.unverifiedCount}
+          unverified or retired{stats.customCount ? ` · ${stats.customCount} custom` : ''}) · identity
           stored only in your encrypted vault (zero server-side PII)
         {:else}
           {stats.verifiedCount} verified{stats.customCount
@@ -513,7 +516,7 @@
         >
           <Clock class="w-3.5 h-3.5 text-[var(--warning-text)]" aria-hidden="true" />
           <span>
-            {showPending ? 'Hide' : 'Show'} unverified / pending inspection ({stats.pendingCount})
+            {showPending ? 'Hide' : 'Show'} unverified &amp; retired ({stats.unverifiedCount})
           </span>
         </button>
 
@@ -796,7 +799,13 @@
                       {:else}
                         <Clock class="w-3.5 h-3.5" aria-hidden="true" />
                       {/if}
-                      <span>{isVerified ? 'Verified' : 'Pending Inspection'}</span>
+                      <span
+                        >{spec.spec_status === 'retired'
+                          ? 'Retired'
+                          : isVerified
+                            ? 'Verified'
+                            : 'Pending Inspection'}</span
+                      >
                     </span>
                     <span class="mx-1.5 text-[var(--text-muted)]">·</span>
                     <span class="text-[var(--text-secondary)]">{flowLabel(spec)}</span>
@@ -855,7 +864,11 @@
                     {spec.name}
                   </h3>
                   <p class="mt-0.5 text-xs text-[var(--text-muted)]">
-                    {isVerified ? 'Verified' : 'Pending Inspection'} · {flowLabel(spec)} ·
+                    {spec.spec_status === 'retired'
+                      ? 'Retired'
+                      : isVerified
+                        ? 'Verified'
+                        : 'Pending Inspection'} · {flowLabel(spec)} ·
                     {rec.evidence.length} proof
                   </p>
                 </div>

@@ -44,6 +44,7 @@ import {
 } from './crypto';
 import { sanitizeEvidenceDataUrl, sanitizeHttpsUrl } from './sanitize';
 import { assertValidTransition, nextRecheckAt } from './state-machine';
+import { parseRestoreArchive } from './zip-import';
 
 const GENESIS_HASH = '0'.repeat(64);
 const LEGACY_STORAGE_KEYS = ['ghostledger.account.v1', 'ghostledger.vault.v1'];
@@ -1135,4 +1136,69 @@ export async function wipeLocalAccountAndVault(
 
   await deleteAccountOnServer({ password, confirmationText });
   clearLegacyLocalStorage();
+}
+
+/**
+ * Stage 2.7 Wave A — restore a GhostLedger backup ZIP over the active vault.
+ *
+ * Gates: password proof (same unwrap as wipe), explicit RESTORE confirmation,
+ * then full archive validation (ZIP-slip, bounds, CRC-32, evidence SHA-256,
+ * audit hash chain) in zip-import.ts. The session reference only changes after
+ * the re-encrypted envelope has synced, so any failure leaves the vault as it
+ * was. `exposure` and `created_at` stay active-side: they are never exported.
+ */
+export async function restoreVaultFromZip(
+  session: UnlockedSession,
+  bytes: Uint8Array,
+  opts: { password: string; confirmationText: string; now?: number }
+): Promise<UnlockedSession> {
+  try {
+    await unwrapMasterKey(
+      session.account.password_wrapped_master_b64,
+      session.account.password_wrap_iv_b64,
+      session.account.password_salt_b64,
+      opts.password,
+      passwordWrapIterations(session.account)
+    );
+  } catch {
+    throw new Error('Restore rejected: incorrect password. Nothing was changed.');
+  }
+  if (opts.confirmationText.trim() !== 'RESTORE') {
+    throw new Error('Type RESTORE exactly to confirm restoring over your current vault.');
+  }
+
+  const restored = await parseRestoreArchive(bytes, { accountEmail: session.account.email });
+
+  let evidenceCount = 0;
+  for (const record of Object.values(restored.records)) evidenceCount += record.evidence.length;
+
+  const nextVault: VaultData = {
+    schema_version: 5,
+    created_at: session.vault.created_at,
+    profile: restored.profile,
+    records: restored.records,
+    custom_brokers: restored.custom_brokers,
+    audit_log: restored.audit_log,
+    exposure: session.vault.exposure,
+  };
+
+  const entry = await appendAuditEntry(nextVault, {
+    action: 'vault_restored',
+    broker_id: null,
+    from_state: null,
+    to_state: null,
+    summary: `Restored ${Object.keys(restored.records).length} broker records, ${evidenceCount} evidence file(s), ${restored.audit_log.length} audit entries from backup ZIP`,
+    timestamp: opts.now ?? Date.now(),
+  });
+  nextVault.audit_log = [...nextVault.audit_log, entry];
+
+  const check = await verifyLedgerChain(nextVault.audit_log);
+  if (!check.valid) {
+    throw new Error('Restore rejected: audit ledger chain is broken.');
+  }
+
+  const vaultEnvelope = await serializeVaultEnvelope(session.vaultKey, nextVault);
+  await syncVaultOnServer({ vaultEnvelope, nextRecheckAt: nextRecheckAt(nextVault.records) });
+
+  return { ...session, vault: nextVault };
 }

@@ -275,7 +275,9 @@
             ? 'Verified spec'
             : spec.spec_status === 'custom'
               ? 'Custom broker'
-              : 'Pending inspection'} ·
+              : spec.spec_status === 'retired'
+                ? 'Retired spec'
+                : 'Pending inspection'} ·
           {spec.opt_out_url} · Recheck every {spec.recheck_days} days
         </p>
         <p class="mt-1.5 text-xs text-[var(--text-secondary)]">{spec.notes}</p>

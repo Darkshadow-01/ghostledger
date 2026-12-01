@@ -27,14 +27,17 @@ export function buildSweepQueue(params: {
   now?: number;
 }): BrokerSpec[] {
   const now = params.now ?? Date.now();
-  const ready = params.specs.filter((spec) =>
-    runPreFlight({
-      vaultUnlocked: true,
-      profile: params.profile,
-      spec,
-      record: params.records[spec.id],
-      mode: params.mode,
-    }).ok
+  const ready = params.specs.filter(
+    (spec) =>
+      // Retired brokers have no working opt-out endpoint — never queue them.
+      spec.spec_status !== 'retired' &&
+      runPreFlight({
+        vaultUnlocked: true,
+        profile: params.profile,
+        spec,
+        record: params.records[spec.id],
+        mode: params.mode,
+      }).ok
   );
 
   return ready
