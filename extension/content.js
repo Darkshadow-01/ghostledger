@@ -204,6 +204,11 @@ function makeOverlay({ id, ariaLabel, badgeText, promptText, buttonId, buttonTex
   prompt.style.cssText = 'margin:0 0 16px;font-size:14px;line-height:1.5;color:#e8eaed;';
   prompt.textContent = promptText;
 
+  // The Resume button lives in a closed shadow root: page script cannot reach
+  // it (querySelector/getElementById/shadowRoot all come up empty), so only a
+  // real user gesture — or CDP test input — can produce a trusted click.
+  const buttonHost = document.createElement('div');
+  const shadow = buttonHost.attachShadow({ mode: 'closed' });
   const button = document.createElement('button');
   button.type = 'button';
   button.id = buttonId;
@@ -211,8 +216,9 @@ function makeOverlay({ id, ariaLabel, badgeText, promptText, buttonId, buttonTex
   button.style.cssText =
     'width:100%;min-height:40px;border:0;border-radius:8px;cursor:pointer;' +
     'background:#8ab4f8;color:#0b1220;font-size:13px;font-weight:600;';
+  shadow.append(button);
 
-  card.append(badge, prompt, button);
+  card.append(badge, prompt, buttonHost);
   overlay.append(card);
   return { overlay, button };
 }
@@ -233,7 +239,8 @@ function captureGrantOverlay() {
     });
     document.documentElement.append(overlay);
     button.focus();
-    button.addEventListener('click', () => {
+    button.addEventListener('click', (event) => {
+      if (!event.isTrusted) return; // P0-3: page-synthesized clicks never resume
       overlay.remove();
       resolve(undefined);
     });
@@ -261,7 +268,8 @@ function pauseForHuman(step, pausedFor) {
 
     // Focus is forced onto Resume so the page's own handlers can't swallow it.
     button.focus();
-    button.addEventListener('click', () => {
+    button.addEventListener('click', (event) => {
+      if (!event.isTrusted) return; // P0-3: page-synthesized clicks never resume
       overlay.remove();
       resolve(undefined);
     });

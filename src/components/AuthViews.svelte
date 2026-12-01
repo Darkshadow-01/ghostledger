@@ -102,10 +102,8 @@
   let resetToken = $state('');
   let validatingToken = $state(false);
   let validatedReset = $state<{
-    email: string;
+    maskedEmail: string;
     expiresAt: number;
-    accountEnvelope: string;
-    vaultEnvelope: string;
   } | null>(null);
   let resetRecoveryInput = $state('');
   let resetNewPw = $state('');
@@ -150,10 +148,8 @@
       .then((res) => {
         if (cancelled) return;
         validatedReset = {
-          email: res.email,
+          maskedEmail: res.maskedEmail,
           expiresAt: res.expiresAt,
-          accountEnvelope: res.accountEnvelope,
-          vaultEnvelope: res.vaultEnvelope,
         };
       })
       .catch((err) => {
@@ -328,11 +324,8 @@
     try {
       const result = await completeTimedPasswordReset({
         token: resetToken,
-        email: validatedReset.email,
         newPassword: resetNewPw,
         recoveryKey: resetRecoveryInput,
-        existingAccountEnvelope: validatedReset.accountEnvelope,
-        existingVaultEnvelope: validatedReset.vaultEnvelope,
       });
 
       if (window.location.search.includes('reset_token')) {
@@ -1121,7 +1114,7 @@
                 <p class="mt-1 text-sm text-[var(--text-secondary)]">
                   Resetting password for
                   <span class="font-mono-tabular text-[var(--text-primary)]">
-                    {validatedReset.email}
+                    {validatedReset.maskedEmail}
                   </span>
                   . Token invalidates immediately once used.
                 </p>

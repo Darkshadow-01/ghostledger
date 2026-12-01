@@ -14,6 +14,7 @@ export interface ServerEnvConfig {
   allowedOrigins: string[];
   dbPath: string;
   sessionSecret: Buffer;
+  mfaEncryptionKey: Buffer;
   hasConfiguredSessionSecret: boolean;
   hibpApiKey: string | null;
   suspiciousViteVars: string[];
@@ -123,6 +124,25 @@ export function loadServerEnv(): ServerEnvConfig {
     ? crypto.createHash('sha256').update(rawSecret).digest()
     : loadOrCreateDevSessionSecret(dbPath);
 
+  // P0-2: TOTP seeds are encrypted at rest under MFA_ENCRYPTION_KEY. Production
+  // refuses to boot without an explicit key; elsewhere it falls back to the
+  // session secret so dev/test keeps working.
+  const rawMfaKey = (process.env.MFA_ENCRYPTION_KEY || '').trim();
+  if (isProduction && rawMfaKey.length < 32) {
+    throw new Error(
+      'MFA_ENCRYPTION_KEY must be set to at least 32 characters in production (it encrypts TOTP seeds at rest)'
+    );
+  }
+  const mfaEncryptionKey = Buffer.from(
+    crypto.hkdfSync(
+      'sha256',
+      rawMfaKey.length > 0 ? rawMfaKey : sessionSecret,
+      'ghostledger-mfa-at-rest',
+      'v1',
+      32
+    )
+  );
+
   const suspiciousViteVars = Object.keys(process.env).filter(
     (key) =>
       key.startsWith('VITE_') &&
@@ -153,6 +173,7 @@ export function loadServerEnv(): ServerEnvConfig {
     allowedOrigins,
     dbPath,
     sessionSecret,
+    mfaEncryptionKey,
     hasConfiguredSessionSecret,
     hibpApiKey,
     suspiciousViteVars,

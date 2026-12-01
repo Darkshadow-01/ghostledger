@@ -165,13 +165,26 @@ export async function requestResetLinkOnServer(email: string): Promise<{ ok: boo
 
 export async function validateResetTokenOnServer(token: string): Promise<{
   valid: boolean;
-  email: string;
+  maskedEmail: string;
   expiresAt: number;
   remainingSeconds: number;
-  accountEnvelope: string;
-  vaultEnvelope: string;
 }> {
   return apiRequest(`/api/auth/reset-validate?token=${encodeURIComponent(token)}`);
+}
+
+/**
+ * Releases the encrypted envelopes, but only to a holder of BOTH reset
+ * factors: the emailed token and the offline recovery verifier (P0-1 —
+ * validate itself is metadata-only).
+ */
+export async function resetChallengeOnServer(params: {
+  token: string;
+  recoveryVerifier: string;
+}): Promise<{ accountEnvelope: string; vaultEnvelope: string }> {
+  return apiRequest('/api/auth/reset-challenge', {
+    method: 'POST',
+    body: params,
+  });
 }
 
 export async function confirmResetOnServer(params: {

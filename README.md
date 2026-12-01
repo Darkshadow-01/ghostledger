@@ -53,7 +53,7 @@ npm test                              # 314 tests / 79 suites (guards + catalog 
 npm run lint                          # svelte-check + tsc --noEmit: 0 errors, 0 warnings
 npm run build                         # vite build
 npm run security:scan                 # zero exposed files / secret leaks / unsafe DOM sinks
-npm run eval:extension                # MV3 browser eval, offline fixtures: 79 checks / 74 flows
+npm run eval:extension                # MV3 browser eval, offline fixtures: 80 checks / 74 flows
 npx tsx tasks/e2e-stage1.ts           # Stage 1 regression (9 steps)
 npx tsx tasks/e2e-stage2-extension.ts # SPA + MV3 extension E2E (7 steps)
 npx tsx tasks/smoke-stage1.ts         # manual-flow smoke incl. TOTP MFA (7 steps)

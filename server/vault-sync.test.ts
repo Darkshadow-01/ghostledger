@@ -47,6 +47,7 @@ before(async () => {
       DB_PATH: dbPath,
       TRUST_PROXY: 'false',
       ENFORCE_HTTPS: 'false',
+      MFA_ENCRYPTION_KEY: 'ghostledger-test-mfa-key-0123456789-abcdefghijklmnop',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

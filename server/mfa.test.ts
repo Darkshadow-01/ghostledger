@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { totp } from './totp.ts';
+import { base32Decode, totp } from './totp.ts';
 
 /**
  * P1-2 MFA + session management.
@@ -66,6 +66,7 @@ async function spawnServer(label: string, slot: number): Promise<TestServer> {
       APP_URL: base,
       DB_PATH: dbPath,
       MAIL_OUTBOX_PATH: path.join(dataDir, 'outbox.ndjson'),
+      MFA_ENCRYPTION_KEY: 'ghostledger-test-mfa-key-0123456789-abcdefghijklmnop',
       GL_ALLOW_UNVERIFIED_PII_DROP: 'true',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -236,6 +237,22 @@ describe('MFA enrollment and challenge', () => {
     assert.equal(sign.status, 200);
     assert.equal(sign.body.mfaRequired, undefined, 'unverified enrollment must not gate sign-in');
     assert.equal(sign.body.authenticated, true);
+  });
+
+  it('stores the enrolled TOTP secret as v1: ciphertext, never raw key bytes', async () => {
+    const rows = readRows(server.dbPath, 'SELECT * FROM user_mfa');
+    assert.equal(rows.length, 1, 'secret must be stored');
+    const stored = String(rows[0].secret_b64);
+    assert.ok(
+      stored.startsWith('v1:'),
+      `secret_b64 must be versioned ciphertext (v1:iv:tag:ct), got: ${stored.slice(0, 16)}…`
+    );
+    const rawKey = Buffer.from(base32Decode(secret)).toString('base64');
+    assert.notEqual(stored, rawKey, 'raw base64 key bytes must never sit in the column');
+    assert.ok(
+      !stored.includes(rawKey),
+      'raw key bytes must not appear anywhere inside the stored column'
+    );
   });
 
   it('enable refuses a code from outside the window and mints no recovery codes', async () => {
@@ -641,5 +658,73 @@ describe('session management', () => {
       },
     });
     assert.equal(dead.status, 401, 'the other device is signed out');
+  });
+});
+
+// =============================================================================================
+
+describe('MFA encryption key policy (P0-2)', () => {
+  it('production startup refuses to run without MFA_ENCRYPTION_KEY', async () => {
+    const port = PORT_BASE + 3;
+    const dataDir = path.join('/tmp/opencode', `gl-mfa-nokey-${process.pid}`);
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    const child = spawn(path.join(projectRoot, 'node_modules/.bin/tsx'), ['server.ts'], {
+      cwd: projectRoot,
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        PORT: String(port),
+        APP_URL: `http://localhost:${port}`,
+        DB_PATH: path.join(dataDir, 'test.db'),
+        MAIL_OUTBOX_PATH: path.join(dataDir, 'outbox.ndjson'),
+        MFA_ENCRYPTION_KEY: '', // the production forbid under test
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let log = '';
+    child.stdout?.on('data', (c: Buffer) => (log += c.toString()));
+    child.stderr?.on('data', (c: Buffer) => (log += c.toString()));
+
+    // Race the exit against a health probe so the red state (server boots
+    // anyway) fails by assertion instead of hanging.
+    let healthy = false;
+    const start = Date.now();
+    while (Date.now() - start < 15_000 && child.exitCode === null && !healthy) {
+      try {
+        healthy = (await fetch(`http://localhost:${port}/api/health`)).ok;
+      } catch {
+        /* not up yet */
+      }
+      if (!healthy) await new Promise((r) => setTimeout(r, 250));
+    }
+
+    if (healthy) {
+      // SIGTERM, like every other teardown here: tsx forwards it to the real
+      // server process. SIGKILL would orphan that grandchild, whose open
+      // stdout pipe keeps the test runner's event loop alive forever.
+      child.kill('SIGTERM');
+      await Promise.race([
+        new Promise((r) => child.on('exit', r)),
+        new Promise((r) => setTimeout(r, 5_000)),
+      ]);
+      fs.rmSync(dataDir, { recursive: true, force: true });
+      assert.fail(
+        'production server started without MFA_ENCRYPTION_KEY — it must refuse to boot'
+      );
+    }
+
+    const exited =
+      child.exitCode !== null ||
+      child.signalCode !== null ||
+      (await Promise.race([
+        new Promise<boolean>((r) => child.on('exit', () => r(true))),
+        new Promise<boolean>((r) => setTimeout(() => r(false), 5_000)),
+      ]));
+    child.kill('SIGTERM'); // no-op if already exited
+    fs.rmSync(dataDir, { recursive: true, force: true });
+
+    assert.ok(exited, `server must exit without the key, not hang (log: ${log})`);
+    assert.notEqual(child.exitCode, 0, 'exit code must be non-zero');
+    assert.match(log, /MFA_ENCRYPTION_KEY/, 'the startup error must name the missing variable');
   });
 });

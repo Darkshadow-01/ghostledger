@@ -117,6 +117,9 @@ export async function verifySecretScrypt(secret: string, stored: string): Promis
 
 const SECURITY_EVENT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const SECURITY_EVENT_MAX_ROWS = 50_000;
+// Anonymous rows (probes, unauthenticated noise) get their own budget so they
+// can never evict the attributed audit trail under the shared row cap.
+const SECURITY_EVENT_ANON_MAX_ROWS = 10_000;
 
 export interface SchemaMigration {
   version: number;
@@ -635,6 +638,12 @@ export class GhostLedgerStore {
       .run(userId, secretB64, Date.now());
   }
 
+  /** P0-2 lazy migration: re-encrypt a stored seed on first read, unconditionally
+   * (the value changed, the enrollment state did not — hence no enabled_at guard). */
+  rewriteMfaSecret(userId: string, secretB64: string): void {
+    this.db.prepare('UPDATE user_mfa SET secret_b64 = ? WHERE user_id = ?').run(secretB64, userId);
+  }
+
   /** Flip enabled_at and mint the recovery-code set atomically; codes are hashed here. */
   enableMfa(userId: string, codeHashes: string[]): void {
     const now = Date.now();
@@ -897,11 +906,19 @@ export class GhostLedgerStore {
   }
 
   /**
-   * Bounded security log: drop rows past the retention window and enforce a hard row cap so a
-   * flood of blocked probes cannot grow the database without limit. Both predicates are
-   * index-backed (idx_security_events_ts), so the common no-op case stays cheap.
+   * Bounded security log: drop rows past the retention window, then enforce
+   * per-class row caps — the newest `maxRows` attributed rows (user_id NOT
+   * NULL) and the newest `anonMax` anonymous rows — so a flood of anonymous
+   * probes cannot evict the attributed audit trail through the shared cap.
+   * Total rows stay bounded by maxRows + anonMax. Both predicates run on every
+   * log call like the single cap did; idx_security_events_ts keeps the
+   * retention delete index-backed.
    */
-  pruneSecurityEvents(now: number, maxRows = SECURITY_EVENT_MAX_ROWS): void {
+  pruneSecurityEvents(
+    now: number,
+    maxRows = SECURITY_EVENT_MAX_ROWS,
+    anonMax = SECURITY_EVENT_ANON_MAX_ROWS
+  ): void {
     this.db
       .prepare('DELETE FROM security_events WHERE created_at < ?')
       .run(now - SECURITY_EVENT_RETENTION_MS);
@@ -909,11 +926,23 @@ export class GhostLedgerStore {
       this.db
         .prepare(
           `DELETE FROM security_events
-           WHERE id NOT IN (
-             SELECT id FROM security_events ORDER BY created_at DESC LIMIT ?
+           WHERE user_id IS NOT NULL AND id NOT IN (
+             SELECT id FROM security_events WHERE user_id IS NOT NULL
+             ORDER BY created_at DESC LIMIT ?
            )`
         )
         .run(maxRows);
+    }
+    if (anonMax > 0) {
+      this.db
+        .prepare(
+          `DELETE FROM security_events
+           WHERE user_id IS NULL AND id NOT IN (
+             SELECT id FROM security_events WHERE user_id IS NULL
+             ORDER BY created_at DESC LIMIT ?
+           )`
+        )
+        .run(anonMax);
     }
   }
 

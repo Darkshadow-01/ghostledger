@@ -65,7 +65,7 @@ capture grant path end-to-end:
    instead of the *"attach proof below"* upload fallback. Both outcomes are valid; only the
    first proves the grant path.
 
-Everything else in that flow is machine-verified: `npm run eval:extension` (79 checks, 74 flows,
+Everything else in that flow is machine-verified: `npm run eval:extension` (80 checks, 74 flows,
 real extension, offline fixtures) and `npx tsx tasks/e2e-stage2-extension.ts` (SPA + extension +
 fixtures + state transition + hash-chained ledger, 7 steps).
 
@@ -76,7 +76,7 @@ npm test                 # 314 tests / 79 suites (extension guards included)
 npm run lint             # svelte-check + tsc --noEmit: 0 errors, 0 warnings
 npm run build            # vite build (serves dist/ in production)
 npm run security:scan    # zero exposed files / secret leaks / unsafe DOM sinks
-npm run eval:extension   # MV3 browser eval — 79 checks, 74 flows, offline
+npm run eval:extension   # MV3 browser eval — 80 checks, 74 flows, offline
 npx tsx tasks/e2e-stage1.ts                # Stage 1 regression (9 steps)
 npx tsx tasks/e2e-stage2-extension.ts      # Stage 2 mocked-offline MV3 E2E (7 steps)
 npx tsx tasks/smoke-stage1.ts              # manual-flow smoke (7 steps) — must stay green:

@@ -102,6 +102,7 @@ before(async () => {
       APP_URL: base,
       DB_PATH: dbPath,
       MAIL_OUTBOX_PATH: outboxPath,
+      MFA_ENCRYPTION_KEY: 'ghostledger-test-mfa-key-0123456789-abcdefghijklmnop',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

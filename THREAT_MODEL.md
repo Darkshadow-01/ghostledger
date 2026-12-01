@@ -12,32 +12,7 @@ security-event summaries, the mail outbox) is untrusted output and is asserted f
 
 ## Residual gaps — known, consciously accepted
 
-### 1. `GET /api/auth/reset-validate` discloses envelopes to a reset-token holder
-
-*Recorded as an observation during Stage 1 planning (P0-1/P0-2 work). Deliberately not fixed in
-Stage 1.*
-
-The endpoint returns `accountEnvelope`, `vaultEnvelope`, `email` and expiry to anyone holding a
-valid, unexpired single-use reset token:
-
-```json
-{ "valid": true, "email": "...", "expiresAt": ..., "accountEnvelope": "...", "vaultEnvelope": "..." }
-```
-
-**Why it is not a P0:** both envelopes are password/recovery-key wrapped with PBKDF2-derived keys —
-without the password or the recovery key they are inert ciphertext. Leaking them exposes metadata
-(envelope sizes, KDF iteration counts, wrap salts/IVs), not dossier contents.
-
-**Why it still matters:** the token is minted by email possession alone (15-minute, single-use),
-so email compromise yields an offline password-guessing target (KDF-wrapped blob + salt) plus
-pattern-of-life metadata. The chain of possession is: mailbox → token → envelopes → offline KDF
-work.
-
-**Accepted until:** a dedicated review that either (a) drops the envelopes from this response and
-makes `reset-confirm` the only envelope egress, or (b) binds envelope delivery to proof of the
-recovery verifier. (a) is the cheaper and preferred direction.
-
-### 2. Ledger hash does not bind the entry `id`
+### 1. Ledger hash does not bind the entry `id`
 
 `verifyLedgerChain` accepts entries whose `id` was rewritten (finding 0.4). Forged, reordered or
 edited entries are still rejected; only the `id` label is unbound. Fixing it changes the hash
@@ -50,3 +25,12 @@ pre-image and therefore needs a versioned vault migration — tracked in
 | --- | --- |
 | P0-1 reset token returned in HTTP JSON, logs and `security_events` | Generic `{ ok: true }` for known *and* unknown addresses; raw token leaves the process only through `server/mailer.ts` (`SMTP_URL` / `MAIL_OUTBOX_PATH`). Pinned by `server/reset-request-leak.test.ts` + G1 fuzz. |
 | P0-2 plaintext PII in server storage | Migration v2 drops `first_name` / `last_name` / `city` / `state`, gated by a mandatory pre-migration audit that aborts (never silently destroys) when a row's PII cannot be proven mirrored in `vault.profile`. Raw-byte grep in G1 confirms zero surviving plaintext. |
+
+## Closed in Phase 1 (security P0s)
+
+| Gap | Resolution |
+| --- | --- |
+| Residual gap 1: `GET /api/auth/reset-validate` disclosed both envelopes and the raw email to a reset-token holder (P0-1) | Response is now `{ valid, maskedEmail, expiresAt, remainingSeconds }` only; envelopes egress solely through `reset-confirm`, gated by the scrypt recovery verifier via the new `POST /api/auth/reset-challenge` (same pattern as the existing `recover-offline` challenge). Pinned by `server/auth-reset-validate.test.ts`. |
+| TOTP seeds stored as raw base64 in `user_mfa.secret_b64` (P0-2) | AES-256-GCM at rest (`v1:iv:tag:ct`) under an HKDF-SHA256 key from `MFA_ENCRYPTION_KEY` — production refuses to boot without a ≥32-char value. Legacy plaintext rows re-encrypt on first read; a decrypt failure reads as an invalid code (recovery codes remain the escape hatch). Pinned by `server/mfa.test.ts`. |
+| Pause/capture Resume buttons were light-DOM buttons: page script could synthesize a click and end the pause (P0-3) | Buttons live in a closed shadow root behind an `event.isTrusted` gate; page script cannot reach them by any selector. Harness clicks by coordinates (CDP input is trusted). Pinned by the eval check "pause overlay cannot be resumed by a page-context click" (80 checks / 74 flows). |
+| Single 50k row cap let an anonymous probe flood evict attributed `security_events` audit rows (P0-4) | Per-class prune budgets: newest 50k attributed rows and newest 10k anonymous rows independently — total stays bounded, the audit trail cannot be flushed by noise. Pinned by `server/db-retention.test.ts`. |

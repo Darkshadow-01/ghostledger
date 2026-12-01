@@ -47,6 +47,9 @@ function ok(label: string): void {
   console.log(`  ok ${checks} - ${label}`);
 }
 
+/** P0-3 invariant is code-path-identical for every flow: assert it once. */
+let pauseSyntheticChecked = false;
+
 /** Every fixture-route hit, for failure diagnostics. */
 const ROUTE_LOG: string[] = [];
 
@@ -316,7 +319,11 @@ async function runOne(
         /GhostLedger icon/,
         `${brokerId}/${mode}: capture gate must tell the human to click the toolbar icon`
       );
-      await brokerPage.click('#ghostledger-capture-resume');
+      const capBox = await gate.boundingBox();
+      assert.ok(capBox, `${brokerId}/${mode}: capture overlay has no bounding box`);
+      // closed shadow: the button is unreachable by selector — click its
+      // coordinates (CDP input is trusted, unlike page-dispatched events)
+      await brokerPage.mouse.click(capBox.x + capBox.width / 2, capBox.y + capBox.height - 36);
       await gate.waitFor({ state: 'detached', timeout: 5_000 });
     }
   })().catch((err) => {
@@ -340,6 +347,23 @@ async function runOne(
           !events.includes('submit'),
           `${brokerId}/${mode}: submit fired before any human resume (events=${events.join(',')})`
         );
+        // P0-3: page script must not be able to end the pause — a synthetic
+        // (untrusted) click has to land nowhere.
+        if (!pauseSyntheticChecked) {
+          pauseSyntheticChecked = true;
+          const buttonReachable = await brokerPage.evaluate(() => {
+            const btn = document.querySelector('#ghostledger-resume');
+            if (btn) (btn as HTMLButtonElement).click();
+            return Boolean(btn);
+          });
+          assert.ok(
+            await instance.isVisible(),
+            `${brokerId}/${mode}: a page-context click resumed the pause ` +
+              `(button reachable from page script=${buttonReachable}) — ` +
+              'Resume must ignore untrusted events'
+          );
+          ok('pause overlay cannot be resumed by a page-context click');
+        }
       }
 
       // the human does exactly what the prompt asks — never an automated solve
@@ -350,7 +374,11 @@ async function runOne(
         await brokerPage.click('#email-link');
         await brokerPage.locator('#email-confirmed').waitFor({ state: 'visible', timeout: 5_000 });
       }
-      await instance.locator('#ghostledger-resume').click();
+      const box = await instance.boundingBox();
+      assert.ok(box, `${brokerId}/${mode}: pause overlay has no bounding box`);
+      // closed shadow: the Resume button is unreachable by selector — click its
+      // coordinates; CDP input is trusted, unlike anything page script dispatches
+      await brokerPage.mouse.click(box.x + box.width / 2, box.y + box.height - 36);
       await instance.waitFor({ state: 'detached', timeout: 5_000 }).catch((err) => {
         // the run can settle and close the tab before we observe detachment;
         // a closed page still means the pause ended — only Resume ends it

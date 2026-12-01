@@ -139,6 +139,7 @@ async function main(): Promise<void> {
       APP_URL: BASE,
       DB_PATH: dbPath,
       MAIL_OUTBOX_PATH: outboxPath,
+      MFA_ENCRYPTION_KEY: 'ghostledger-test-mfa-key-0123456789-abcdefghijklmnop',
       // Deliberately NOT set: a fresh DB must migrate through the v2 audit silently.
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -349,7 +350,18 @@ async function main(): Promise<void> {
   assert.equal(validateRes.status, 200, await responseText(validateRes));
   const validateBody = await json(validateRes);
   assert.equal(validateBody.valid, true);
-  assert.equal(validateBody.email, EMAIL, 'token resolves to the requesting account');
+  assert.equal(validateBody.email, undefined, 'raw email must not be echoed');
+  assert.equal(
+    validateBody.accountEnvelope,
+    undefined,
+    'envelopes must never leave validate (P0-1)'
+  );
+  assert.equal(
+    validateBody.vaultEnvelope,
+    undefined,
+    'envelopes must never leave validate (P0-1)'
+  );
+  assert.match(String(validateBody.maskedEmail), /^\S\*\*\*@/, 'masked address for display');
 
   // --- 7. account delete -----------------------------------------------------------
   step('account delete purges the row; every cookie is dead afterwards');

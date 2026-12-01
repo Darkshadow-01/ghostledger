@@ -21,6 +21,7 @@ import {
   deleteAccountOnServer,
   recoverChallengeOnServer,
   recoverCommitOnServer,
+  resetChallengeOnServer,
   rotateRecoveryOnServer,
   signinOnServer,
   signupOnServer,
@@ -506,11 +507,8 @@ export async function recoverAccountOffline(params: {
 
 export async function completeTimedPasswordReset(params: {
   token: string;
-  email: string;
   newPassword: string;
   recoveryKey: string;
-  existingAccountEnvelope: string;
-  existingVaultEnvelope: string;
 }): Promise<{ session: UnlockedSession }> {
   if (params.newPassword.length < MIN_PASSWORD_LENGTH) {
     throw new Error('New password must be at least 10 characters.');
@@ -519,7 +517,15 @@ export async function completeTimedPasswordReset(params: {
   const trimmedRec = (params.recoveryKey || '').trim();
   if (trimmedRec) {
     const normalizedKey = normalizeRecoveryKey(trimmedRec);
-    const existingAccount = JSON.parse(params.existingAccountEnvelope) as AccountRecord;
+    // Both reset factors travel together: the verifier unlocks the envelopes
+    // from the challenge (P0-1 — validate is metadata-only), then the key
+    // itself unwraps the account below.
+    const recoveryVerifier = await computeRecoveryVerifier(normalizedKey);
+    const challenge = await resetChallengeOnServer({
+      token: params.token,
+      recoveryVerifier,
+    });
+    const existingAccount = JSON.parse(challenge.accountEnvelope) as AccountRecord;
     let masterKeyBytes: Uint8Array;
     try {
       masterKeyBytes = await unwrapMasterKey(
@@ -533,12 +539,11 @@ export async function completeTimedPasswordReset(params: {
       throw new Error('Recovery key could not unwrap your existing vault.');
     }
 
-    const [vaultKey, pwWrap, recoveryVerifier] = await Promise.all([
+    const [vaultKey, pwWrap] = await Promise.all([
       importVaultKey(masterKeyBytes),
       wrapMasterKey(masterKeyBytes, params.newPassword, PBKDF2_ITERATIONS),
-      computeRecoveryVerifier(normalizedKey),
     ]);
-    const vault = await deserializeVaultEnvelope(vaultKey, params.existingVaultEnvelope);
+    const vault = await deserializeVaultEnvelope(vaultKey, challenge.vaultEnvelope);
     const auditEntry = await appendAuditEntry(vault, {
       action: 'password_changed',
       broker_id: null,

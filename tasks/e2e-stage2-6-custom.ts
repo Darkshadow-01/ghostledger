@@ -57,6 +57,7 @@ async function main(): Promise<void> {
       APP_URL: BASE,
       DB_PATH: dbPath,
       MAIL_OUTBOX_PATH: path.join(dataDir, 'outbox.ndjson'),
+      MFA_ENCRYPTION_KEY: 'ghostledger-test-mfa-key-0123456789-abcdefghijklmnop',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

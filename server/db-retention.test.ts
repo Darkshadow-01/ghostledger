@@ -11,11 +11,11 @@ const dbPath = path.join(dir, 'test.db');
 
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-function seedEvent(db: ReturnType<typeof createDatabase>, createdAt: number): void {
+function seedEvent(db: ReturnType<typeof createDatabase>, createdAt: number, userId: string | null = null): void {
   db.prepare(
     `INSERT INTO security_events (id, user_id, event_type, severity, ip_address, user_agent, summary, created_at)
-     VALUES (?, NULL, 'probe_blocked', 'warning', '198.51.100.7', 'ua', 'summary', ?)`
-  ).run(crypto.randomUUID(), createdAt);
+     VALUES (?, ?, 'probe_blocked', 'warning', '198.51.100.7', 'ua', 'summary', ?)`
+  ).run(crypto.randomUUID(), userId, createdAt);
 }
 
 function countEvents(db: ReturnType<typeof createDatabase>, where: string, arg: number): number {
@@ -24,6 +24,14 @@ function countEvents(db: ReturnType<typeof createDatabase>, where: string, arg: 
       n: number;
     }
   ).n;
+}
+
+/** Minimal attributed row: security_events.user_id enforces a real users row. */
+function seedUser(db: ReturnType<typeof createDatabase>, id: string): void {
+  db.prepare(
+    `INSERT INTO users (id, email, password_hash, recovery_verifier_hash, account_envelope, vault_envelope, created_at, updated_at)
+     VALUES (?, ?, 'PH', 'RH', '{}', '{}', 0, 0)`
+  ).run(id, `${id}@example.test`);
 }
 
 describe('security_events retention', () => {
@@ -64,7 +72,8 @@ describe('security_events retention', () => {
       seedEvent(raw, now + i); // oldest first
     }
 
-    store.pruneSecurityEvents(now, 2);
+    // budgets are per-class now: 2 attributed + 2 anonymous of the 5 seeded
+    store.pruneSecurityEvents(now, 2, 2);
 
     const total = (raw.prepare('SELECT COUNT(*) AS n FROM security_events').get() as { n: number })
       .n;
@@ -74,5 +83,32 @@ describe('security_events retention', () => {
       2,
       'the newest rows are the ones kept'
     );
+  });
+
+  it('an anonymous flood cannot evict attributed audit rows (P0-4)', () => {
+    const store = new GhostLedgerStore(dbPath);
+    const raw = createDatabase(dbPath);
+    const now = Date.now();
+    raw.exec('DELETE FROM security_events'); // this test owns the table
+
+    // attributed audit rows land first, then a newer flood of anonymous probes
+    const userId = crypto.randomUUID();
+    seedUser(raw, userId);
+    seedEvent(raw, now - 100, userId);
+    seedEvent(raw, now - 50, userId);
+    for (let i = 0; i < 5; i++) seedEvent(raw, now + i);
+
+    // maxRows=2 (attributed budget); anonymous rows keep their own default budget
+    store.pruneSecurityEvents(now, 2);
+
+    const attributed = (
+      raw.prepare('SELECT COUNT(*) AS n FROM security_events WHERE user_id IS NOT NULL').get() as {
+        n: number;
+      }
+    ).n;
+    assert.equal(attributed, 2, 'an anonymous flood must not evict attributed audit rows');
+    const total = (raw.prepare('SELECT COUNT(*) AS n FROM security_events').get() as { n: number })
+      .n;
+    assert.equal(total, 7, 'under-budget rows of both classes must survive');
   });
 });

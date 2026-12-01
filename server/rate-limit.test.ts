@@ -49,6 +49,7 @@ before(async () => {
       APP_URL: base,
       DB_PATH: path.join(dataDir, 'test.db'),
       TRUST_PROXY: 'false', // directly exposed server: X-Forwarded-For is attacker-controlled
+      MFA_ENCRYPTION_KEY: 'ghostledger-test-mfa-key-0123456789-abcdefghijklmnop',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

@@ -177,7 +177,11 @@ async function workTab(brokerPage: Page): Promise<void> {
         /GhostLedger icon/,
         'capture gate must tell the human to click the toolbar icon'
       );
-      await brokerPage.click('#ghostledger-capture-resume');
+      const capBox = await gate.boundingBox();
+      assert.ok(capBox, 'capture overlay has no bounding box');
+      // closed shadow: the button is unreachable by selector — click its
+      // coordinates (CDP input is trusted, unlike page-dispatched events)
+      await brokerPage.mouse.click(capBox.x + capBox.width / 2, capBox.y + capBox.height - 36);
       await gate.waitFor({ state: 'detached', timeout: 5_000 }).catch((err) => {
         if (!brokerPage.isClosed()) throw err;
       });
@@ -202,7 +206,11 @@ async function workTab(brokerPage: Page): Promise<void> {
       await brokerPage.click('#email-link');
       await brokerPage.locator('#email-confirmed').waitFor({ state: 'visible', timeout: 5_000 });
     }
-    await instance.locator('#ghostledger-resume').click();
+    const box = await instance.boundingBox();
+    assert.ok(box, 'pause overlay has no bounding box');
+    // closed shadow: the Resume button is unreachable by selector — click its
+    // coordinates; CDP input is trusted, unlike anything page script dispatches
+    await brokerPage.mouse.click(box.x + box.width / 2, box.y + box.height - 36);
     await instance.waitFor({ state: 'detached', timeout: 5_000 }).catch((err) => {
       // the run can settle and close the tab before we observe detachment
       if (!brokerPage.isClosed()) throw err;
@@ -229,6 +237,7 @@ async function main(): Promise<void> {
       APP_URL: BASE,
       DB_PATH: dbPath,
       MAIL_OUTBOX_PATH: path.join(dataDir, 'outbox.ndjson'),
+      MFA_ENCRYPTION_KEY: 'ghostledger-test-mfa-key-0123456789-abcdefghijklmnop',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

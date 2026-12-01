@@ -2,9 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { GhostLedgerStore, sha256HexServer, verifySecretScrypt, type DbSessionRow, type DbUserRow } from './server/db.ts';
+import { GhostLedgerStore, sha256HexServer, verifySecretScrypt, type DbMfaRow, type DbSessionRow, type DbUserRow } from './server/db.ts';
 import { loadServerEnv } from './server/env.ts';
 import { createMailer } from './server/mailer.ts';
+import { decryptMfaSecret, encryptMfaSecret } from './server/mfa-secret.ts';
 import { dispatchDueRecheckDigests } from './server/scheduler.ts';
 import { base32Decode, base32Encode, buildOtpauthUri, generateTotpSecret, verifyTotp } from './server/totp.ts';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './src/lib/auth-validation.ts';
@@ -58,6 +59,22 @@ function parseJsonStringField(raw: unknown, maxLen: number): string | null {
   try {
     JSON.parse(raw);
     return raw;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Decrypts the stored TOTP seed for use (P0-2). Legacy plaintext rows are
+ * rewritten encrypted on first read. Returns null when decryption fails
+ * (tampered row or rotated key) — callers treat that as an invalid code, never
+ * a 500, so recovery codes remain the account's escape hatch.
+ */
+function readMfaPlain(store: GhostLedgerStore, mfa: DbMfaRow, key: Buffer): string | null {
+  try {
+    const { plainB64, legacy } = decryptMfaSecret(mfa.secret_b64, key);
+    if (legacy) store.rewriteMfaSecret(mfa.user_id, encryptMfaSecret(plainB64, key));
+    return base32Encode(Buffer.from(plainB64, 'base64'));
   } catch {
     return null;
   }
@@ -462,7 +479,10 @@ async function startServer(): Promise<void> {
       return;
     }
     const secret = generateTotpSecret();
-    store.saveMfaSecret(userId, Buffer.from(base32Decode(secret)).toString('base64'));
+    store.saveMfaSecret(
+      userId,
+      encryptMfaSecret(Buffer.from(base32Decode(secret)).toString('base64'), env.mfaEncryptionKey)
+    );
     const otpauthUri = buildOtpauthUri(secret, req.authUser!.email, 'GhostLedger');
     logEvent({
       userId,
@@ -488,8 +508,8 @@ async function startServer(): Promise<void> {
       return;
     }
     const code = typeof req.body.code === 'string' ? req.body.code.trim() : '';
-    const secret = base32Encode(Buffer.from(mfa.secret_b64, 'base64'));
-    if (!verifyTotp(secret, code)) {
+    const secret = readMfaPlain(store, mfa, env.mfaEncryptionKey);
+    if (!secret || !verifyTotp(secret, code)) {
       logEvent({
         userId,
         eventType: 'mfa_enable_failed',
@@ -586,8 +606,8 @@ async function startServer(): Promise<void> {
     } else {
       const code = typeof body.code === 'string' ? body.code.trim() : '';
       const mfa = store.getMfaRecord(user.id);
-      const secret = mfa ? base32Encode(Buffer.from(mfa.secret_b64, 'base64')) : '';
-      if (!mfa || mfa.enabled_at === null || !verifyTotp(secret, code)) {
+      const secret = mfa ? readMfaPlain(store, mfa, env.mfaEncryptionKey) : null;
+      if (!mfa || mfa.enabled_at === null || !secret || !verifyTotp(secret, code)) {
         logEvent({
           userId: user.id,
           eventType: 'mfa_challenge_failed',
@@ -821,7 +841,17 @@ async function startServer(): Promise<void> {
       });
   });
 
-  // Validate a 15-minute reset link
+  // Display form for a reset link: first character + *** + domain. The raw
+  // address stays out of the validate response (P0-1).
+  const maskEmail = (email: string): string => {
+    const at = email.indexOf('@');
+    if (at < 1) return '***';
+    return `${email[0]}***${email.slice(at)}`;
+  };
+
+  // Validate a 15-minute reset link. Metadata only — the encrypted envelopes
+  // are released solely by POST /api/auth/reset-challenge below, which needs
+  // BOTH reset factors (emailed token + offline recovery verifier).
   app.get('/api/auth/reset-validate', authRateLimiter, (req: Request, res: Response) => {
     const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
     const check = store.inspectPasswordResetToken(token);
@@ -848,13 +878,58 @@ async function startServer(): Promise<void> {
 
     res.json({
       valid: true,
-      email: check.user.email,
+      maskedEmail: maskEmail(check.user.email),
       expiresAt: check.expiresAt,
       remainingSeconds: check.remainingSeconds,
+    });
+  });
+
+  // Release the encrypted envelopes only to a holder of both reset factors.
+  // The token alone is email possession; the recovery verifier is the offline
+  // second factor. Mirrors the recover-offline challenge pattern. Does NOT
+  // consume the token — reset-confirm remains the single use.
+  app.post('/api/auth/reset-challenge', authRateLimiter, requirePreAuthCsrf, asyncRoute(async (req: Request, res: Response) => {
+    const body = req.body as Record<string, unknown>;
+    const token = typeof body.token === 'string' ? body.token.trim() : '';
+    const recoveryVerifier = typeof body.recoveryVerifier === 'string' ? body.recoveryVerifier : '';
+    if (!token || recoveryVerifier.length < 32) {
+      res.status(400).json({ error: 'Reset token and recovery key are required.' });
+      return;
+    }
+
+    const check = store.inspectPasswordResetToken(token);
+    if (!check.valid || !check.user) {
+      logEvent({
+        eventType: 'reset_invalid_or_expired',
+        severity: 'warning',
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+        summary: `Rejected ${check.reason || 'invalid'} password reset token at challenge`,
+      });
+      res.status(410).json({
+        error: 'This password reset link is invalid, already used, or expired after 15 minutes.',
+      });
+      return;
+    }
+
+    if (!(await verifySecretScrypt(recoveryVerifier, check.user.recovery_verifier_hash))) {
+      logEvent({
+        userId: check.user.id,
+        eventType: 'auth_failed',
+        severity: 'warning',
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+        summary: 'Recovery key mismatch during reset challenge',
+      });
+      res.status(401).json({ error: 'Recovery key could not be verified.' });
+      return;
+    }
+
+    res.json({
       accountEnvelope: check.user.account_envelope,
       vaultEnvelope: check.user.vault_envelope,
     });
-  });
+  }));
 
   // Consume 15-minute single-use password reset token
   app.post('/api/auth/reset-confirm', authRateLimiter, requirePreAuthCsrf, asyncRoute(async (req: Request, res: Response) => {
