@@ -67,8 +67,24 @@ const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgo=';
 const JPG_BYTES = new TextEncoder().encode('jpeg-fixture-bytes!');
 const JPG_DATA_URL = `data:image/jpeg;base64,${Buffer.from(JPG_BYTES).toString('base64')}`;
 
-/** Independent re-statement of the audit pre-image (mirrors ledger-chain.test.ts). */
+/** Independent re-statement of the v6 audit pre-image (mirrors ledger-chain.test.ts). */
 async function fixtureHash(entry: Omit<AuditEntry, 'entry_hash'>): Promise<string> {
+  const canonical = [
+    entry.prev_hash,
+    String(entry.seq),
+    String(entry.timestamp),
+    entry.action,
+    entry.broker_id ?? '-',
+    entry.from_state ?? '-',
+    entry.to_state ?? '-',
+    entry.summary,
+    entry.id,
+  ].join('|');
+  return sha256Hex(canonical);
+}
+
+/** The pre-v6 pre-image: identical, but without `entry.id`. */
+async function fixtureHashV5(entry: Omit<AuditEntry, 'entry_hash'>): Promise<string> {
   const canonical = [
     entry.prev_hash,
     String(entry.seq),
@@ -82,7 +98,10 @@ async function fixtureHash(entry: Omit<AuditEntry, 'entry_hash'>): Promise<strin
   return sha256Hex(canonical);
 }
 
-async function buildChain(count: number): Promise<AuditEntry[]> {
+async function buildChain(
+  count: number,
+  hash: (entry: Omit<AuditEntry, 'entry_hash'>) => Promise<string> = fixtureHash
+): Promise<AuditEntry[]> {
   const entries: AuditEntry[] = [];
   let prev = '0'.repeat(64);
   for (let i = 1; i <= count; i += 1) {
@@ -97,7 +116,7 @@ async function buildChain(count: number): Promise<AuditEntry[]> {
       summary: i === 1 ? 'Vault created' : `Broker ${i} confirmed removed`,
       prev_hash: prev,
     };
-    const entry_hash = await fixtureHash(partial);
+    const entry_hash = await hash(partial);
     entries.push({ ...partial, entry_hash });
     prev = entry_hash;
   }
@@ -110,6 +129,7 @@ async function fixtureVault(opts: { corruptEvidenceSha?: boolean } = {}): Promis
     id: PNG_ID,
     broker_id: 'broker-alpha',
     kind: 'after_submit',
+    origin: 'uploaded_screenshot',
     file_name: 'listing (1).png',
     mime_type: 'image/png',
     data_url: PNG_DATA_URL,
@@ -121,6 +141,7 @@ async function fixtureVault(opts: { corruptEvidenceSha?: boolean } = {}): Promis
     id: JPG_ID,
     broker_id: 'broker-alpha',
     kind: 'recheck',
+    origin: 'extension_capture',
     file_name: 'recheck.jpg',
     mime_type: 'image/jpeg',
     data_url: JPG_DATA_URL,
@@ -129,7 +150,7 @@ async function fixtureVault(opts: { corruptEvidenceSha?: boolean } = {}): Promis
     note: '',
   };
   return {
-    schema_version: 5,
+    schema_version: 6,
     created_at: T0,
     profile,
     records: {
@@ -286,6 +307,63 @@ describe('parseRestoreArchive: export → parse round-trip', () => {
     assert.equal(chain.valid, true, 'chain must verify after restore');
   });
 
+  it('migrates a schema-5 archive: re-stamps every digest and binds entry.id', async () => {
+    const vault = await fixtureVault();
+    const legacyChain = await buildChain(3, fixtureHashV5);
+    const legacy = buildStoreZip(
+      unzip(exportVaultZipBundle(vault, account)).map((entry) => {
+        if (entry.name === 'manifest.json') {
+          const manifest = JSON.parse(Buffer.from(entry.data).toString('utf8')) as object;
+          return { name: entry.name, data: jsonBytes({ ...manifest, schema_version: 5 }) };
+        }
+        if (entry.name !== 'ledger.json') return entry;
+        const ledger = JSON.parse(Buffer.from(entry.data).toString('utf8')) as object;
+        return { name: entry.name, data: jsonBytes({ ...ledger, audit_log: legacyChain }) };
+      })
+    );
+
+    const restored = await parseRestoreArchive(legacy, { accountEmail: account.email });
+    assert.equal(
+      (await verifyLedgerChain(restored.audit_log)).valid,
+      true,
+      'the re-stamped chain must verify under the v6 pre-image'
+    );
+    assert.deepEqual(
+      restored.audit_log.map((e) => e.id),
+      legacyChain.map((e) => e.id),
+      'migration keeps the entries — only the digests change'
+    );
+    const tampered = restored.audit_log.map((e) => ({ ...e, id: `swapped-${e.id}` }));
+    assert.equal(
+      (await verifyLedgerChain(tampered)).valid,
+      false,
+      'entry.id must be bound once migrated'
+    );
+  });
+
+  it('rejects a schema-5 archive whose legacy chain is already broken', async () => {
+    const vault = await fixtureVault();
+    const legacyChain = await buildChain(3, fixtureHashV5);
+    legacyChain[1] = { ...legacyChain[1], summary: 'nothing to see here' };
+    const legacy = buildStoreZip(
+      unzip(exportVaultZipBundle(vault, account)).map((entry) => {
+        if (entry.name === 'manifest.json') {
+          const manifest = JSON.parse(Buffer.from(entry.data).toString('utf8')) as object;
+          return { name: entry.name, data: jsonBytes({ ...manifest, schema_version: 5 }) };
+        }
+        if (entry.name !== 'ledger.json') return entry;
+        const ledger = JSON.parse(Buffer.from(entry.data).toString('utf8')) as object;
+        return { name: entry.name, data: jsonBytes({ ...ledger, audit_log: legacyChain }) };
+      })
+    );
+
+    await assert.rejects(
+      () => parseRestoreArchive(legacy, { accountEmail: account.email }),
+      /audit ledger chain is broken/,
+      'a broken legacy chain must not be laundered into a valid v6 one'
+    );
+  });
+
   it('rejects an archive whose evidence SHA-256 does not match the stored bytes', async () => {
     const vault = await fixtureVault({ corruptEvidenceSha: true });
     const zip = exportVaultZipBundle(vault, account);
@@ -295,7 +373,7 @@ describe('parseRestoreArchive: export → parse round-trip', () => {
     );
   });
 
-  it('still restores a legacy archive that lacks file_name/mime_type/note/updated_at', async () => {
+  it('still restores a legacy archive that lacks file_name/mime_type/note/origin/updated_at', async () => {
     const vault = await fixtureVault();
     const zip = exportVaultZipBundle(vault, account);
     const legacy = buildStoreZip(
@@ -310,6 +388,7 @@ describe('parseRestoreArchive: export → parse round-trip', () => {
           delete m.file_name;
           delete m.mime_type;
           delete m.note;
+          delete m.origin;
         }
         return { name: entry.name, data: jsonBytes(parsed) };
       })
@@ -323,6 +402,11 @@ describe('parseRestoreArchive: export → parse round-trip', () => {
     assert.equal(png.file_name, `${PNG_ID}.png`, 'file_name falls back to the archive filename');
     assert.equal(png.mime_type, 'image/png', 'mime falls back from the extension');
     assert.equal(png.note, '', 'note falls back to empty');
+    assert.equal(
+      png.origin,
+      'self_attested_receipt',
+      'a pre-v6 archive must not be upgraded to a stronger origin claim'
+    );
     assert.ok(Number.isSafeInteger(alpha.updated_at) && alpha.updated_at >= T0, 'updated_at computed');
     assert.equal((await verifyLedgerChain(restored.audit_log)).valid, true);
     assert.deepEqual(restored.custom_brokers, vault.custom_brokers);
@@ -612,7 +696,7 @@ async function makeSession(): Promise<{ session: UnlockedSession; activeVault: V
   const masterKeyBytes = randomBytes(32);
   const pwWrap = await wrapMasterKey(masterKeyBytes, PASSWORD, 600_000);
   const activeVault: VaultData = {
-    schema_version: 5,
+    schema_version: 6,
     created_at: T0 - 12_345,
     profile: null,
     records: {},

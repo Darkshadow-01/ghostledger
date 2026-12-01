@@ -8,6 +8,7 @@ function ev(id: string, kind: EvidenceKind, taken_at: number): EvidenceItem {
     id,
     broker_id: 'broker-1',
     kind,
+    origin: 'extension_capture',
     file_name: `${id}.png`,
     mime_type: 'image/png',
     data_url: 'data:image/png;base64,AAAA',

@@ -7,6 +7,7 @@ import type {
   UserProfile,
 } from '../types/ghostledger';
 import { computeStatutoryDeadline, generateLegalNotice } from './notices';
+import { EVIDENCE_ORIGIN_LABELS } from './evidence-helper';
 
 export function escapePdfText(input: string): string {
   return input
@@ -73,6 +74,7 @@ export function buildBrokerDossierPdf(params: {
       lines.push({
         text: `   [${ev.kind}] ${new Date(ev.taken_at).toISOString()} — ${ev.file_name}`,
       });
+      lines.push({ text: `     Origin: ${EVIDENCE_ORIGIN_LABELS[ev.origin]}` });
       lines.push({ text: `     SHA-256: ${ev.sha256}` });
     }
   }

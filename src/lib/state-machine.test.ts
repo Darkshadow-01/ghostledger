@@ -44,6 +44,7 @@ function evidence(overrides: Partial<EvidenceItem> = {}): EvidenceItem {
     id: 'ev-1',
     broker_id: 'broker-test',
     kind: 'after_submit',
+    origin: 'uploaded_screenshot',
     file_name: 'capture.png',
     mime_type: 'image/png',
     data_url: 'data:image/png;base64,AAAA',

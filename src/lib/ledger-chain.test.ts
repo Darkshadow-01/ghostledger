@@ -21,12 +21,31 @@ async function fixtureHash(entry: Omit<AuditEntry, 'entry_hash'>): Promise<strin
     entry.from_state ?? '-',
     entry.to_state ?? '-',
     entry.summary,
+    entry.id,
+  ].join('|');
+  return sha256Hex(canonical);
+}
+
+/** The pre-v6 pre-image: identical, but without `entry.id` (schema 5). */
+async function fixtureHashV5(entry: Omit<AuditEntry, 'entry_hash'>): Promise<string> {
+  const canonical = [
+    entry.prev_hash,
+    String(entry.seq),
+    String(entry.timestamp),
+    entry.action,
+    entry.broker_id ?? '-',
+    entry.from_state ?? '-',
+    entry.to_state ?? '-',
+    entry.summary,
   ].join('|');
   return sha256Hex(canonical);
 }
 
 /** Build a real hash-chained audit log of `count` entries. */
-async function buildChain(count: number): Promise<AuditEntry[]> {
+async function buildChain(
+  count: number,
+  hash: (entry: Omit<AuditEntry, 'entry_hash'>) => Promise<string> = fixtureHash
+): Promise<AuditEntry[]> {
   const entries: AuditEntry[] = [];
   let prev = GENESIS;
   for (let i = 1; i <= count; i += 1) {
@@ -41,7 +60,7 @@ async function buildChain(count: number): Promise<AuditEntry[]> {
       summary: i === 1 ? 'Vault created' : `Broker ${i} confirmed removed`,
       prev_hash: prev,
     };
-    const entry_hash = await fixtureHash(partial);
+    const entry_hash = await hash(partial);
     entries.push({ ...partial, entry_hash });
     prev = entry_hash;
   }
@@ -113,18 +132,25 @@ describe('verifyLedgerChain', () => {
     await expectInvalid(entries, 'digest no longer matches the pre-image');
   });
 
-  it('PINS KNOWN GAP: mutating id alone is NOT detected (finding 0.4)', async () => {
+  it('rejects a mutated id (bound into the pre-image since schema v6)', async () => {
     const entries = await buildChain(3);
     const mutated = entries.map((e) => ({ ...e, id: `swapped-${e.id}` }));
-    const result = await verifyLedgerChain(mutated);
-    // `id` is passed to computeEntryHash but omitted from the canonical pre-image, so the
-    // chain still verifies. Do NOT "fix" this here: migrating the hash formula is a
-    // versioned-migration task (see tasks/plan-stage1.md, verifyLedgerChain follow-up).
+    await expectInvalid(mutated, 'id is part of the v6 pre-image');
+  });
+
+  it('verifies a legacy (schema 5) chain under the old pre-image only', async () => {
+    const legacy = await buildChain(3, fixtureHashV5);
+    const asLegacy = await verifyLedgerChain(legacy, 5);
     assert.equal(
-      result.valid,
+      asLegacy.valid,
       true,
-      'expected the documented id gap to still verify — if this fails, the hash formula changed'
+      'a pre-migration chain must still verify during the migration window'
     );
-    assert.equal(result.count, 3);
+    const asCurrent = await verifyLedgerChain(legacy);
+    assert.equal(
+      asCurrent.valid,
+      false,
+      'the legacy pre-image must not pass the v6 check — migration must re-stamp, not relabel'
+    );
   });
 });

@@ -1,4 +1,33 @@
-import type { BrokerSpec, EvidenceKind } from '../types/ghostledger';
+import type { BrokerSpec, EvidenceKind, EvidenceOrigin, VaultData } from '../types/ghostledger';
+
+/**
+ * Evidence captured before v6 carries no `origin`. Default it to the weakest claim —
+ * a self-attested receipt — instead of implying a capture that never happened.
+ */
+export function normalizeEvidenceOrigins(vault: VaultData): VaultData {
+  let changed = false;
+  const records = Object.fromEntries(
+    Object.entries(vault.records).map(([id, rec]) => [
+      id,
+      {
+        ...rec,
+        evidence: rec.evidence.map((ev) => {
+          if (ev.origin) return ev;
+          changed = true;
+          return { ...ev, origin: 'self_attested_receipt' as const };
+        }),
+      },
+    ])
+  );
+  return changed ? { ...vault, records } : vault;
+}
+
+/** Shown next to every artifact so the strength of the claim is never implied. */
+export const EVIDENCE_ORIGIN_LABELS: Record<EvidenceOrigin, string> = {
+  extension_capture: 'Extension capture (in-tab)',
+  uploaded_screenshot: 'Uploaded screenshot',
+  self_attested_receipt: 'Self-attested receipt',
+};
 
 const ALLOWED_UPLOAD_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
@@ -7,6 +36,7 @@ export async function readFileAsDataUrl(file: File): Promise<{
   fileName: string;
   mimeType: string;
   dataUrl: string;
+  origin: 'uploaded_screenshot';
 }> {
   if (!ALLOWED_UPLOAD_TYPES.has(file.type)) {
     throw new Error('Only PNG, JPEG, or WebP screenshots are accepted.');
@@ -25,6 +55,7 @@ export async function readFileAsDataUrl(file: File): Promise<{
         fileName: file.name.replace(/[^a-zA-Z0-9._-]/g, '_'),
         mimeType: file.type || 'image/png',
         dataUrl: reader.result,
+        origin: 'uploaded_screenshot',
       });
     };
     reader.onerror = () => reject(new Error('Could not read evidence file.'));
@@ -38,7 +69,7 @@ export function renderLocalReceiptSnapshot(params: {
   headline: string;
   detail: string;
   timestamp?: number;
-}): { fileName: string; mimeType: string; dataUrl: string } {
+}): { fileName: string; mimeType: string; dataUrl: string; origin: 'self_attested_receipt' } {
   const ts = params.timestamp ?? Date.now();
   const iso = new Date(ts).toISOString();
   const canvas = document.createElement('canvas');
@@ -84,6 +115,7 @@ export function renderLocalReceiptSnapshot(params: {
     fileName: `${params.spec.id}-${params.kind}-${ts}.png`,
     mimeType: 'image/png',
     dataUrl: canvas.toDataURL('image/png'),
+    origin: 'self_attested_receipt',
   };
 }
 

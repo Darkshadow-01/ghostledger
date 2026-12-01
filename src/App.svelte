@@ -29,6 +29,7 @@
   import type {
     BrokerCategory,
     BrokerSpec,
+    EvidenceOrigin,
     LedgerVerificationResult,
     UserProfile,
   } from './types/ghostledger';
@@ -409,7 +410,7 @@
   async function handleCompleteScan(
     found: boolean,
     profileUrl: string,
-    evidence: { fileName: string; mimeType: string; dataUrl: string }
+    evidence: { fileName: string; mimeType: string; dataUrl: string; origin: EvidenceOrigin }
   ) {
     if (!session || !pauseState) return;
     const rec = session.vault.records[pauseState.brokerId];
@@ -427,6 +428,7 @@
       profileUrl,
       evidence: {
         kind: found ? 'scan_found' : isConfirmedRecheck ? 'recheck' : 'scan_not_found',
+        origin: evidence.origin,
         file_name: evidence.fileName,
         mime_type: evidence.mimeType,
         data_url: evidence.dataUrl,
@@ -449,7 +451,7 @@
   async function handleCompleteOptOut(
     nextState: 'submitted' | 'awaiting_email',
     profileUrl: string,
-    evidence: { fileName: string; mimeType: string; dataUrl: string }
+    evidence: { fileName: string; mimeType: string; dataUrl: string; origin: EvidenceOrigin }
   ) {
     if (!session || !pauseState) return;
     const spec = getSpec(pauseState.brokerId);
@@ -461,6 +463,7 @@
       profileUrl,
       evidence: {
         kind: 'after_submit',
+        origin: evidence.origin,
         file_name: evidence.fileName,
         mime_type: evidence.mimeType,
         data_url: evidence.dataUrl,
@@ -501,6 +504,7 @@
     fileName: string;
     mimeType: string;
     dataUrl: string;
+    origin: EvidenceOrigin;
   }) {
     if (!session) return;
     const spec = getSpec(selectedBrokerId);
@@ -509,6 +513,7 @@
       targetState: null,
       evidence: {
         kind: 'after_submit',
+        origin: evidence.origin,
         file_name: evidence.fileName,
         mime_type: evidence.mimeType,
         data_url: evidence.dataUrl,

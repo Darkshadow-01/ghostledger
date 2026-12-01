@@ -24,7 +24,7 @@ import { validateCustomBrokerInput } from './custom-brokers';
 import { sha256Hex } from './crypto';
 // Circular with account-vault (it owns the restore orchestrator and imports this
 // reader); only hoisted function declarations cross the cycle, never at eval time.
-import { verifyLedgerChain } from './account-vault';
+import { migrateAuditLogV5ToV6, verifyLedgerChain } from './account-vault';
 
 export interface RestoredArchive {
   records: Record<string, BrokerRecord>;
@@ -226,7 +226,10 @@ export async function parseRestoreArchive(
 
   // --- manifest: schema, export time, counts vs actual JSON lengths ---
   const manifest = parseJsonDoc(payloads.get('manifest.json'), 'manifest.json');
-  if (manifest.schema_version !== 5) fail('manifest schema version must be 5.');
+  if (manifest.schema_version !== 5 && manifest.schema_version !== 6) {
+    fail('manifest schema version must be 5 or 6.');
+  }
+  const archiveVersion = manifest.schema_version === 5 ? 5 : 6;
   const exportedAt = typeof manifest.exported_at === 'string' ? Date.parse(manifest.exported_at) : NaN;
   const exportedAtMs = Number.isFinite(exportedAt) ? exportedAt : 0;
   const counts = manifest.counts as Record<string, unknown> | undefined;
@@ -364,10 +367,16 @@ export async function parseRestoreArchive(
         ? m.mime_type
         : mimeFromExt(ext);
     const note = typeof m.note === 'string' ? m.note : '';
+    // Pre-v6 archives carry no origin: never invent a stronger claim than a receipt.
+    const origin =
+      m.origin === 'extension_capture' || m.origin === 'uploaded_screenshot'
+        ? m.origin
+        : 'self_attested_receipt';
     const item: EvidenceItem = {
       id,
       broker_id: brokerId,
       kind: m.kind as EvidenceKind,
+      origin,
       file_name,
       mime_type,
       data_url: `data:${mime_type};base64,${bytesToBase64(data)}`,
@@ -412,8 +421,18 @@ export async function parseRestoreArchive(
       entry_hash: a.entry_hash,
     });
   }
-  const chain = await verifyLedgerChain(audit);
-  if (!chain.valid) fail('audit ledger chain is broken.');
+  // A v5 archive carries the pre-v6 pre-image; re-stamp it to v6 so the restored vault is
+  // internally consistent with every entry appended after the restore.
+  let auditLog: AuditEntry[];
+  if (archiveVersion === 5) {
+    const migrated = await migrateAuditLogV5ToV6(audit);
+    if (!migrated) fail('audit ledger chain is broken.');
+    auditLog = migrated;
+  } else {
+    const chain = await verifyLedgerChain(audit);
+    if (!chain.valid) fail('audit ledger chain is broken.');
+    auditLog = audit;
+  }
 
   // --- profile: the archive must belong to the restoring account ---
   const profileDoc = parseJsonDoc(payloads.get('profile.json'), 'profile.json');
@@ -436,5 +455,5 @@ export async function parseRestoreArchive(
     restoredProfile = p as unknown as UserProfile;
   }
 
-  return { records, profile: restoredProfile, custom_brokers: customs, audit_log: audit };
+  return { records, profile: restoredProfile, custom_brokers: customs, audit_log: auditLog };
 }

@@ -140,6 +140,7 @@ export function exportVaultZipBundle(vault: VaultData, account: AccountRecord): 
     id: string;
     broker_id: string;
     kind: string;
+    origin: string;
     sha256: string;
     taken_at: number;
     archive_path: string;
@@ -162,6 +163,7 @@ export function exportVaultZipBundle(vault: VaultData, account: AccountRecord): 
         id: ev.id,
         broker_id: ev.broker_id,
         kind: ev.kind,
+        origin: ev.origin,
         sha256: ev.sha256,
         taken_at: ev.taken_at,
         archive_path: archivePath,

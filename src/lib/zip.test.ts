@@ -178,6 +178,7 @@ describe('exportVaultZipBundle entry-name hygiene (producer-side ZIP-slip)', () 
             id: '11111111-2222-3333-4444-555555555555',
             broker_id: 'broker-alpha',
             kind: 'after_submit',
+            origin: 'uploaded_screenshot',
             file_name: 'screenshot of listing (1).png',
             mime_type: 'image/png',
             data_url: 'data:image/png;base64,iVBORw0KGgo=',

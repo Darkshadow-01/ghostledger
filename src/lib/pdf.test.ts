@@ -55,6 +55,7 @@ function record(evidenceCount: number): BrokerRecord {
       id: `ev-${i}`,
       broker_id: 'broker-alpha',
       kind: 'after_submit' as const,
+      origin: 'uploaded_screenshot' as const,
       file_name: `capture-${i}.png`,
       mime_type: 'image/png',
       data_url: 'data:image/png;base64,AAAA',

@@ -88,10 +88,21 @@ export interface UserProfile extends ProfileFieldValues {
   updated_at: number;
 }
 
+/**
+ * How the bytes got into the vault — the claim the evidence actually supports.
+ * `self_attested_receipt` is a locally rendered receipt (no independent capture), so it is
+ * never displayed as proof of a third-party observation.
+ */
+export type EvidenceOrigin =
+  | 'extension_capture'
+  | 'uploaded_screenshot'
+  | 'self_attested_receipt';
+
 export interface EvidenceItem {
   id: string;
   broker_id: string;
   kind: EvidenceKind;
+  origin: EvidenceOrigin;
   file_name: string;
   mime_type: string;
   data_url: string;
@@ -168,7 +179,8 @@ export interface VaultExposureState {
 }
 
 export interface VaultData {
-  schema_version: 5;
+  /** 6 binds `entry.id` into the ledger pre-image; 5 loads and re-stamps on read. */
+  schema_version: 5 | 6;
   created_at: number;
   profile: UserProfile | null;
   records: Record<string, BrokerRecord>;

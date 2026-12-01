@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fade, fly } from 'svelte/transition';
   import { Camera, ExternalLink, ShieldAlert, Upload } from 'lucide-svelte';
-  import type { BrokerRecord, BrokerSpec, UserProfile } from '../types/ghostledger';
+  import type { BrokerRecord, BrokerSpec, EvidenceOrigin, UserProfile } from '../types/ghostledger';
   import { readFileAsDataUrl, renderLocalReceiptSnapshot } from '../lib/evidence-helper';
   import { sanitizeEvidenceDataUrl, sanitizeHttpsUrl } from '../lib/sanitize';
   import { getSupportedBrokers, runAssistedCheck } from '../lib/extension';
@@ -29,12 +29,12 @@
     onCompleteScan: (
       found: boolean,
       profileUrl: string,
-      evidence: { fileName: string; mimeType: string; dataUrl: string }
+      evidence: { fileName: string; mimeType: string; dataUrl: string; origin: EvidenceOrigin }
     ) => void;
     onCompleteOptOut: (
       nextState: 'submitted' | 'awaiting_email',
       profileUrl: string,
-      evidence: { fileName: string; mimeType: string; dataUrl: string }
+      evidence: { fileName: string; mimeType: string; dataUrl: string; origin: EvidenceOrigin }
     ) => void;
     onEndSweep?: () => void;
   } = $props();
@@ -43,7 +43,12 @@
   let profileUrl = $state('');
   let scanOutcome = $state<'found' | 'not_found'>('found');
   let optOutOutcome = $state<'submitted' | 'awaiting_email'>('submitted');
-  let evidence = $state<{ fileName: string; mimeType: string; dataUrl: string } | null>(null);
+  let evidence = $state<{
+    fileName: string;
+    mimeType: string;
+    dataUrl: string;
+    origin: EvidenceOrigin;
+  } | null>(null);
   let error = $state<string | null>(null);
   /** Extension's supported broker ids from its pong; null = no assisted button. */
   let assistedSupported = $state<string[] | null>(null);
@@ -139,6 +144,7 @@
           fileName: `assisted-${shot.label}-${spec.id}.png`,
           mimeType: 'image/png',
           dataUrl: shot.dataUrl,
+          origin: 'extension_capture',
         };
         assistedStatus = 'Assisted run complete — review the evidence, then Continue.';
       } else {

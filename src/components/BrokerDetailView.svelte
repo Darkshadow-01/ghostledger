@@ -15,6 +15,7 @@
     AuditEntry,
     BrokerRecord,
     BrokerSpec,
+    EvidenceOrigin,
     Jurisdiction,
     LedgerVerificationResult,
     UserProfile,
@@ -24,6 +25,7 @@
   import { generateLegalNotice } from '../lib/notices';
   import { buildBrokerDossierPdf } from '../lib/pdf';
   import {
+    EVIDENCE_ORIGIN_LABELS,
     readFileAsDataUrl,
     renderLocalReceiptSnapshot,
     triggerBlobDownload,
@@ -61,6 +63,7 @@
       fileName: string;
       mimeType: string;
       dataUrl: string;
+      origin: EvidenceOrigin;
     }) => Promise<void>;
     onSimulateOverdueForPreview: () => Promise<void>;
     onUpdateCustomBroker: (patch: {
@@ -517,6 +520,9 @@
                       no earlier scan recorded
                     </div>
                   {/if}
+                  <div class="mt-1.5 truncate text-[10px] text-[var(--text-muted)]">
+                    {side.item ? EVIDENCE_ORIGIN_LABELS[side.item.origin] : ''}
+                  </div>
                   <div class="mt-1.5 truncate font-mono-tabular text-[10px] text-[var(--text-muted)]">
                     {side.item
                       ? `sha256: ${side.item.sha256}`
@@ -548,6 +554,9 @@
             {/if}
             <div class="mt-2.5 text-xs font-medium text-[var(--text-primary)]">
               {item.kind} · {new Date(item.taken_at).toISOString().slice(0, 16).replace('T', ' ')}
+            </div>
+            <div class="mt-1 text-[11px] text-[var(--text-muted)]">
+              {EVIDENCE_ORIGIN_LABELS[item.origin]}
             </div>
             <div class="mt-1 truncate font-mono-tabular text-[11px] text-[var(--text-muted)]">
               sha256: {item.sha256}

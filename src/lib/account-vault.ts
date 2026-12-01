@@ -43,12 +43,17 @@ import {
   unwrapMasterKey,
   wrapMasterKey,
 } from './crypto';
+import { normalizeEvidenceOrigins } from './evidence-helper';
 import { sanitizeEvidenceDataUrl, sanitizeHttpsUrl } from './sanitize';
 import { assertValidTransition, nextRecheckAt } from './state-machine';
 import { parseRestoreArchive } from './zip-import';
 
 const GENESIS_HASH = '0'.repeat(64);
 const LEGACY_STORAGE_KEYS = ['ghostledger.account.v1', 'ghostledger.vault.v1'];
+
+/** v6 bound `entry.id` into the ledger pre-image; v5 chains still load and re-stamp. */
+export const CURRENT_SCHEMA_VERSION = 6;
+export type VaultSchemaVersion = 5 | typeof CURRENT_SCHEMA_VERSION;
 
 interface EncryptedVaultEnvelope {
   schema_version: 5;
@@ -123,7 +128,10 @@ function ensureAllBrokersPresent(vault: VaultData): VaultData {
   return { ...vault, records: nextRecords };
 }
 
-async function computeEntryHash(entry: Omit<AuditEntry, 'entry_hash'>): Promise<string> {
+async function computeEntryHash(
+  entry: Omit<AuditEntry, 'entry_hash'>,
+  schemaVersion: VaultSchemaVersion = CURRENT_SCHEMA_VERSION
+): Promise<string> {
   const canonical = [
     entry.prev_hash,
     String(entry.seq),
@@ -133,11 +141,15 @@ async function computeEntryHash(entry: Omit<AuditEntry, 'entry_hash'>): Promise<
     entry.from_state ?? '-',
     entry.to_state ?? '-',
     entry.summary,
-  ].join('|');
-  return sha256Hex(canonical);
+  ];
+  if (schemaVersion >= 6) canonical.push(entry.id);
+  return sha256Hex(canonical.join('|'));
 }
 
-export async function verifyLedgerChain(entries: AuditEntry[]): Promise<LedgerVerificationResult> {
+export async function verifyLedgerChain(
+  entries: AuditEntry[],
+  schemaVersion: VaultSchemaVersion = CURRENT_SCHEMA_VERSION
+): Promise<LedgerVerificationResult> {
   let expectedPrev = GENESIS_HASH;
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i];
@@ -157,17 +169,20 @@ export async function verifyLedgerChain(entries: AuditEntry[]): Promise<LedgerVe
         reason: `Previous hash mismatch at sequence ${entry.seq}`,
       };
     }
-    const recomputed = await computeEntryHash({
-      seq: entry.seq,
-      id: entry.id,
-      timestamp: entry.timestamp,
-      action: entry.action,
-      broker_id: entry.broker_id,
-      from_state: entry.from_state,
-      to_state: entry.to_state,
-      summary: entry.summary,
-      prev_hash: entry.prev_hash,
-    });
+    const recomputed = await computeEntryHash(
+      {
+        seq: entry.seq,
+        id: entry.id,
+        timestamp: entry.timestamp,
+        action: entry.action,
+        broker_id: entry.broker_id,
+        from_state: entry.from_state,
+        to_state: entry.to_state,
+        summary: entry.summary,
+        prev_hash: entry.prev_hash,
+      },
+      schemaVersion
+    );
     if (recomputed !== entry.entry_hash) {
       return {
         valid: false,
@@ -179,6 +194,46 @@ export async function verifyLedgerChain(entries: AuditEntry[]): Promise<LedgerVe
     expectedPrev = entry.entry_hash;
   }
   return { valid: true, count: entries.length, broken_at_seq: null, reason: null };
+}
+
+/**
+ * v5 → v6 ledger migration: `entry.id` joined the pre-image, so every digest — and every
+ * `prev_hash` link after it — has to be recomputed in sequence.
+ *
+ * Returns `null` instead of re-stamping when the legacy chain does not verify: a broken
+ * chain must keep reporting broken rather than be laundered into a valid-looking v6 one.
+ */
+export async function migrateAuditLogV5ToV6(log: AuditEntry[]): Promise<AuditEntry[] | null> {
+  if (log.length === 0) return [];
+  const legacy = await verifyLedgerChain(log, 5);
+  if (!legacy.valid) return null;
+  const migrated: AuditEntry[] = [];
+  let prev = GENESIS_HASH;
+  for (const entry of log) {
+    const base: Omit<AuditEntry, 'entry_hash'> = {
+      seq: entry.seq,
+      id: entry.id,
+      timestamp: entry.timestamp,
+      action: entry.action,
+      broker_id: entry.broker_id,
+      from_state: entry.from_state,
+      to_state: entry.to_state,
+      summary: entry.summary,
+      prev_hash: prev,
+    };
+    const entry_hash = await computeEntryHash(base);
+    migrated.push({ ...base, entry_hash });
+    prev = entry_hash;
+  }
+  return migrated;
+}
+
+async function migrateVaultToCurrent(vault: VaultData): Promise<VaultData> {
+  if (vault.schema_version >= CURRENT_SCHEMA_VERSION) return vault;
+  const audit_log = await migrateAuditLogV5ToV6(vault.audit_log);
+  // Chain already broken: stay v5 so the UI keeps surfacing it as broken.
+  if (!audit_log) return vault;
+  return { ...vault, schema_version: CURRENT_SCHEMA_VERSION, audit_log };
 }
 
 async function appendAuditEntry(
@@ -228,10 +283,12 @@ async function deserializeVaultEnvelope(vaultKey: CryptoKey, rawEnvelope: string
     envelope.ciphertext_b64
   );
   const withBrokers = ensureAllBrokersPresent(decrypted);
-  return {
-    ...withBrokers,
-    exposure: normalizeExposureState(decrypted.exposure),
-  };
+  return migrateVaultToCurrent(
+    normalizeEvidenceOrigins({
+      ...withBrokers,
+      exposure: normalizeExposureState(decrypted.exposure),
+    })
+  );
 }
 
 export interface UnlockedSession {
@@ -315,7 +372,7 @@ export async function createLocalAccount(params: {
   };
 
   const initialVault: VaultData = {
-    schema_version: 5,
+    schema_version: CURRENT_SCHEMA_VERSION,
     created_at: now,
     profile: null,
     records: createInitialRecords(),
@@ -800,6 +857,8 @@ export async function mutateBrokerState(
     profileUrl?: string;
     evidence?: {
       kind: EvidenceItem['kind'];
+      /** Required: every artifact states the strength of the claim it supports. */
+      origin: EvidenceItem['origin'];
       file_name: string;
       mime_type: string;
       data_url: string;
@@ -846,6 +905,7 @@ export async function mutateBrokerState(
       id: generateUuid(),
       broker_id: params.brokerId,
       kind: params.evidence.kind,
+      origin: params.evidence.origin,
       file_name: params.evidence.file_name,
       mime_type: params.evidence.mime_type,
       data_url: safeDataUrl,
@@ -1178,7 +1238,7 @@ export async function restoreVaultFromZip(
   for (const record of Object.values(restored.records)) evidenceCount += record.evidence.length;
 
   const nextVault: VaultData = {
-    schema_version: 5,
+    schema_version: CURRENT_SCHEMA_VERSION,
     created_at: session.vault.created_at,
     profile: restored.profile,
     records: restored.records,
