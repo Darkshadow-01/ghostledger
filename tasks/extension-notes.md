@@ -1,4 +1,4 @@
-# GhostLedger MV3 Extension — Stage 2 Notes (W4, extended by Stage 2.5)
+# GhostLedger MV3 Extension — Stage 2 Notes (counts current at v1.0.0)
 
 Companion to `plan-stage2-extension.md` (source of truth for scope). This note records the
 *why* behind the shipped surface and the one check a machine cannot perform.
@@ -45,7 +45,7 @@ SPA are the only things it ever talks to in dev/eval.
   escape to the live site (observed once as a real Cloudflare challenge). Evals therefore run a
   local HTTPS fixture server and pass
   `--host-resolver-rules=MAP <broker> 127.0.0.1:<port>` + `--ignore-certificate-errors` —
-  genuinely offline, and the production 18-host manifest is what gets exercised.
+  genuinely offline, and the production 45-host manifest is what gets exercised.
 - Playwright stays a **devDependency**; zero new runtime dependencies were added (plan rule).
 
 ## 4. The one manual check (cannot be automated)
@@ -69,18 +69,20 @@ Everything else in that flow is machine-verified: `npm run eval:extension` (79 c
 real extension, offline fixtures) and `npx tsx tasks/e2e-stage2-extension.ts` (SPA + extension +
 fixtures + state transition + hash-chained ledger, 7 steps).
 
-## 5. Running the gates (recorded counts, Stage 2 final)
+## 5. Running the gates (recorded counts, v1.0.0)
 
 ```bash
-npm test                 # unit + guard tests (extension/**/*.test.ts included)
-npm run lint             # svelte-check + tsc --noEmit
+npm test                 # 314 tests / 79 suites (extension guards included)
+npm run lint             # svelte-check + tsc --noEmit: 0 errors, 0 warnings
 npm run build            # vite build (serves dist/ in production)
 npm run security:scan    # zero exposed files / secret leaks / unsafe DOM sinks
-npm run eval:extension   # MV3 browser eval — printed pass count, offline
-npx tsx tasks/e2e-stage1.ts                # Stage 1 regression
-npx tsx tasks/e2e-stage2-extension.ts      # Stage 2 mocked-offline MV3 E2E
+npm run eval:extension   # MV3 browser eval — 79 checks, 74 flows, offline
+npx tsx tasks/e2e-stage1.ts                # Stage 1 regression (9 steps)
+npx tsx tasks/e2e-stage2-extension.ts      # Stage 2 mocked-offline MV3 E2E (7 steps)
 npx tsx tasks/smoke-stage1.ts              # manual-flow smoke (7 steps) — must stay green:
                                            # the assisted button is invisible without the extension
+npx tsx tasks/e2e-stage2-6-custom.ts       # custom-broker lifecycle E2E (8 steps)
+npx tsx tasks/e2e-stage2-7-restore.ts      # ZIP export/restore browser E2E (11 steps)
 ```
 
 All temp DBs/certs/profiles live under `/tmp/opencode` and are removed in `finally`;
