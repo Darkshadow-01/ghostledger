@@ -69,7 +69,7 @@ const fixtureLog: string[] = [];
 
 type FixtureServer = { port: number; close: () => void };
 
-/** Local HTTPS server standing in for the 15 broker hosts (see eval-browser). */
+/** Local HTTPS server standing in for the 37 broker hosts (see eval-browser). */
 async function startFixtureServer(): Promise<FixtureServer> {
   const certDir = fs.mkdtempSync(path.join('/tmp/opencode', 'gl-e2e-ext-cert-'));
   const keyPath = path.join(certDir, 'key.pem');
@@ -349,7 +349,7 @@ async function main(): Promise<void> {
     await page.locator('button[type="submit"]:has-text("Save & Continue to Dashboard")').click();
     await page.locator('section[aria-label="Exposure risk score"]').waitFor();
 
-    // --- 3. control: no assisted button outside the 15-broker slice ------------
+    // --- 3. control: no assisted button outside the 37-broker slice ------------
     step('control: Quora PauseModal renders no assisted button');
     await page.locator('input[aria-label="Search brokers by name or domain"]').fill(
       'quora'

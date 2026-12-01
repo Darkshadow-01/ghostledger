@@ -1,8 +1,8 @@
 /**
- * Sanitized offline fixtures for the 15-broker eval slice.
+ * Sanitized offline fixtures for the 37-broker eval slice.
  *
  * The eval serves these at the REAL broker hostnames via Playwright routing
- * (context.route), so the extension's production manifest — exactly 18 host
+ * (context.route), so the extension's production manifest — exactly 45 host
  * permissions, no eval-only twin — is what actually gets exercised. Fully
  * offline: routing fulfills before any DNS/TLS.
  *
@@ -37,6 +37,37 @@ export const HOST_TO_BROKER: Readonly<Record<string, string>> = Object.freeze({
   'www.facebook.com': 'facebook-off-facebook',
   'accountscenter.facebook.com': 'facebook-off-facebook',
   'www.instagram.com': 'instagram',
+  // --- Stage 2.8 (Option B): +27 hosts for the 22 new slice brokers ---------
+  // Multi-host rows (addresssearch, goodsearch, spydialer) carry bare + www;
+  // www.intelius.com is shared by intelius, addresses-com and criminalrecords-com
+  // (the eval's route prefers the ACTIVE run's spec — see eval-browser.ts).
+  'addresses.com': 'addresses-com',
+  'addresssearch.com': 'addresssearch-com',
+  'www.addresssearch.com': 'addresssearch-com',
+  'anywho.com': 'anywho-com',
+  'checkpeople.com': 'checkpeople-com',
+  'freepeopledirectory.com': 'freepeopledirectory-com',
+  'gladiknow.com': 'gladiknow-com',
+  'goodsearch.com': 'goodsearch-com',
+  'www.goodsearch.com': 'goodsearch-com',
+  'familytreenow.com': 'familytreenow-com',
+  'instantcheckmate.com': 'instantcheckmate-com',
+  'truthfinder.com': 'truthfinder-com',
+  'callersmart.com': 'callersmart-com',
+  'spydialer.com': 'spydialer-com',
+  'www.spydialer.com': 'spydialer-com',
+  'bumper.com': 'bumper-com',
+  'criminalrecords.com': 'criminalrecords-com',
+  'recordsfinder.com': 'recordsfinder-com',
+  'recordspage.org': 'recordspage-org',
+  'searchbug.com': 'searchbug-com',
+  'www.searchbug.com': 'searchbug-com',
+  'searchpublicrecords.com': 'searchpublicrecords-com',
+  'searchquarry.com': 'searchquarry-com',
+  'www.searchquarry.com': 'searchquarry-com',
+  'staterecords.org': 'staterecords-org',
+  'kidslivesafe.com': 'kidslivesafe-com',
+  'pipl.com': 'pipl-com',
 });
 
 /**

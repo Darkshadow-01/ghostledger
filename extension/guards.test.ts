@@ -2,7 +2,7 @@
  * Extension guard tests — the static half of the Stage 2 gate.
  *
  * Covers the construction-time flow safety gate (flow-core), the hand-rolled
- * bridge guards (guards), the 15-broker slice's URL drift against BROKER_SPECS,
+ * bridge guards (guards), the 37-broker slice's URL drift against BROKER_SPECS,
  * and the manifest's permission surface. Runs under `npm test`.
  *
  * Run: npm test   (the test glob includes the extension test files)
@@ -23,6 +23,7 @@ import {
   validateRun,
 } from './guards.js';
 import { SPEC_KEYS, SPECS } from './specs.js';
+import { BROKER_SPECS } from '../src/lib/brokers';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -56,7 +57,7 @@ describe('flow-core: the op vocabulary has no solve operation', () => {
 });
 
 describe('flow-core: construction gate', () => {
-  it('accepts every shipped flow in the 15-broker slice (15 brokers x 2 modes)', () => {
+  it('accepts every shipped flow in the 37-broker slice (37 brokers x 2 modes)', () => {
     assert.equal(FLOW_MODES.length, 2);
     let checked = 0;
     for (const id of SPEC_KEYS) {
@@ -239,8 +240,9 @@ describe('guards: bridge response (SPA side)', () => {
 });
 
 describe('specs: URLs and gates never drift from BROKER_SPECS', () => {
-  const catalog = fs.readFileSync(path.join(root, 'src/lib/brokers.ts'), 'utf8');
-
+  // Option (A) (Stage 2.8): compare against the real catalog object instead of
+  // raw-text string windows — factory rows derive their id from `domain:`, so
+  // an `id: '<id>'` text search cannot resolve them at all.
   function catalogSpec(id: string): {
     search: string;
     optout: string;
@@ -248,21 +250,14 @@ describe('specs: URLs and gates never drift from BROKER_SPECS', () => {
     email: boolean;
     fields: string[];
   } {
-    const at = catalog.indexOf(`id: '${id}'`);
-    assert.ok(at >= 0, `${id} must exist in BROKER_SPECS`);
-    const segment = catalog.slice(at, at + 900);
-    // Bound to this broker's block: specs close at a 2-space `},` — without
-    // this, a 900-char window swallows the next spec's flags (contamination).
-    const end = segment.indexOf('\n  },');
-    const block = end >= 0 ? segment.slice(0, end) : segment;
+    const spec = BROKER_SPECS.find((s) => s.id === id);
+    assert.ok(spec, `${id} must exist in BROKER_SPECS`);
     return {
-      search: block.match(/search_url: '([^']+)'/)?.[1] ?? '',
-      optout: block.match(/opt_out_url: '([^']+)'/)?.[1] ?? '',
-      captcha: block.includes('requires_captcha: true'),
-      email: block.includes('requires_email_verification: true'),
-      fields: [...(block.match(/required_fields: \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map(
-        (m) => m[1]
-      ),
+      search: spec.search_url,
+      optout: spec.opt_out_url,
+      captcha: spec.requires_captcha,
+      email: spec.requires_email_verification,
+      fields: [...spec.required_fields],
     };
   }
 
@@ -306,23 +301,45 @@ describe('specs: URLs and gates never drift from BROKER_SPECS', () => {
     }
   });
 
-  it('the slice is exactly 15 brokers', () => {
-    assert.equal(SPEC_KEYS.length, 15);
+  it('the slice is exactly 37 brokers', () => {
+    assert.equal(SPEC_KEYS.length, 37);
     assert.deepEqual(
       [...SPEC_KEYS].sort(),
       [
+        'addresses-com',
+        'addresssearch-com',
+        'anywho-com',
         'beenverified',
+        'bumper-com',
+        'callersmart-com',
+        'checkpeople-com',
+        'criminalrecords-com',
         'facebook-off-facebook',
+        'familytreenow-com',
         'fastpeoplesearch',
+        'freepeopledirectory-com',
+        'gladiknow-com',
+        'goodsearch-com',
         'google-results-about-you',
         'instagram',
+        'instantcheckmate-com',
         'intelius',
+        'kidslivesafe-com',
         'microsoft-bing',
         'mylife',
         'peoplefinders',
         'peoplelooker',
+        'pipl-com',
+        'recordsfinder-com',
+        'recordspage-org',
+        'searchbug-com',
+        'searchpublicrecords-com',
+        'searchquarry-com',
         'spokeo',
+        'spydialer-com',
+        'staterecords-org',
         'truepeoplesearch',
+        'truthfinder-com',
         'ussearch',
         'whitepages',
         'yahoo-search',
@@ -341,30 +358,57 @@ describe('manifest: the whole permission surface', () => {
     assert.ok(!JSON.stringify(manifest.permissions).includes('storage'), 'no storage permission');
   });
 
-  it('host permissions are exactly the 18 slice hosts, no <all_urls>', () => {
+  it('host permissions are exactly the 45 slice hosts, no <all_urls>', () => {
     const hosts = manifest.host_permissions as string[];
     // Exact set, not a prefix regex: a broadened or extra host must fail here.
     const expected = [
       'https://accountscenter.facebook.com/*',
-      'https://myactivity.google.com/*',
+      'https://addresses.com/*',
+      'https://addresssearch.com/*',
+      'https://anywho.com/*',
+      'https://bumper.com/*',
+      'https://callersmart.com/*',
+      'https://checkpeople.com/*',
+      'https://criminalrecords.com/*',
+      'https://familytreenow.com/*',
+      'https://freepeopledirectory.com/*',
+      'https://gladiknow.com/*',
+      'https://goodsearch.com/*',
+      'https://instantcheckmate.com/*',
+      'https://kidslivesafe.com/*',
       'https://m.privacy.yahoo.com/*',
+      'https://myactivity.google.com/*',
+      'https://pipl.com/*',
+      'https://recordsfinder.com/*',
+      'https://recordspage.org/*',
       'https://search.yahoo.com/*',
+      'https://searchbug.com/*',
+      'https://searchpublicrecords.com/*',
+      'https://searchquarry.com/*',
+      'https://spydialer.com/*',
+      'https://staterecords.org/*',
+      'https://truthfinder.com/*',
+      'https://www.addresssearch.com/*',
       'https://www.beenverified.com/*',
       'https://www.bing.com/*',
       'https://www.facebook.com/*',
       'https://www.fastpeoplesearch.com/*',
+      'https://www.goodsearch.com/*',
       'https://www.google.com/*',
       'https://www.instagram.com/*',
       'https://www.intelius.com/*',
       'https://www.mylife.com/*',
       'https://www.peoplefinders.com/*',
       'https://www.peoplelooker.com/*',
+      'https://www.searchbug.com/*',
+      'https://www.searchquarry.com/*',
       'https://www.spokeo.com/*',
+      'https://www.spydialer.com/*',
       'https://www.truepeoplesearch.com/*',
       'https://www.ussearch.com/*',
       'https://www.whitepages.com/*',
     ];
-    assert.equal(hosts.length, 18);
+    assert.equal(hosts.length, 45);
     // sorted on both sides: this is a set assertion, not an ordering one
     assert.deepEqual([...hosts].sort(), [...expected].sort());
     assert.ok(!hosts.some((h) => h.includes('<all_urls>') || h === '<all_urls>'));
@@ -413,7 +457,7 @@ describe('custom brokers never widen the extension surface (Stage 2.5 Wave B)', 
 
   it('the manifest grants no host for a custom broker', () => {
     const hosts = manifest.host_permissions as string[];
-    assert.equal(hosts.length, 18);
+    assert.equal(hosts.length, 45);
     assert.equal(hosts.some((h) => h.includes('custom')), false);
     assert.equal(JSON.stringify(manifest).includes('<all_urls>'), false);
   });

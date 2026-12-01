@@ -4,12 +4,12 @@
  * What it proves:
  *   1. the extension loads unpacked with the manifest `key` -> stable EXT_ID,
  *   2. the bridge accepts only pinned-origin, schema-valid messages,
- *   3. every slice flow (15 brokers x scan/opt_out) runs end to end,
+ *   3. every slice flow (37 brokers x scan/opt_out) runs end to end,
  *   4. pause_for_human stops the flow and NOTHING is submitted before resume,
  *   5. viewport captures come back as real PNG data URLs.
  *
  * Fixtures are served at the real broker hostnames via Playwright routing, so
- * the production manifest's 18 host_permissions are what get exercised. No live
+ * the production manifest's 45 host_permissions are what get exercised. No live
  * network, no CAPTCHA solving — the "human" clicks the fixture's stand-in.
  *
  * Run: npx tsx extension/evals/eval-browser.ts    (or npm run eval:extension)
@@ -53,10 +53,25 @@ const ROUTE_LOG: string[] = [];
 /** Which fixture the next broker-tab request should receive. */
 let active: { brokerId: string; mode: 'scan' | 'opt_out' } | null = null;
 
+/**
+ * Host -> fixture broker. A host shared by several specs (www.intelius.com
+ * serves intelius, addresses-com, criminalrecords-com) resolves to the ACTIVE
+ * run's spec when that spec navigates here, so the flow gets its own page.
+ */
+const brokerFor = (host: string): string | undefined => {
+  if (active) {
+    const spec = SPECS[active.brokerId];
+    if (new URL(spec.searchUrl).hostname === host || new URL(spec.optOutUrl).hostname === host) {
+      return active.brokerId;
+    }
+  }
+  return HOST_TO_BROKER[host];
+};
+
 type FixtureServer = { port: number; close: () => void };
 
 /**
- * Local HTTPS server standing in for the 15 broker hosts' 18 hostnames.
+ * Local HTTPS server standing in for the 37 broker hosts' 45 hostnames.
  *
  * Why not only Playwright routing: a tab the EXTENSION creates starts its main
  * frame navigation before Playwright attaches its interceptor to that target,
@@ -80,7 +95,7 @@ async function startFixtureServer(): Promise<FixtureServer> {
     { key: fs.readFileSync(keyPath), cert: fs.readFileSync(certPath) },
     (req, res) => {
       const host = (req.headers.host ?? '').split(':')[0];
-      const brokerId = HOST_TO_BROKER[host];
+      const brokerId = brokerFor(host);
       if (!brokerId) {
         res.writeHead(404).end('unknown fixture host');
         return;
@@ -160,7 +175,7 @@ async function main(): Promise<void> {
       }
       if (host in HOST_TO_BROKER) {
         // raced (routed before the resolver served it) — same fixture either way
-        const brokerId = HOST_TO_BROKER[host];
+        const brokerId = brokerFor(host) ?? HOST_TO_BROKER[host];
         const mode = active && active.brokerId === brokerId ? active.mode : 'scan';
         ROUTE_LOG.push(`route: ${href} as ${brokerId}/${mode}`);
         return route.fulfill({

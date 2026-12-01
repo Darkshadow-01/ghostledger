@@ -1,4 +1,4 @@
-// The 15-broker assisted slice: URLs, required fields and human gates mirror
+// The 37-broker assisted slice: URLs, required fields and human gates mirror
 // BROKER_SPECS (guards.test.ts asserts the two never drift) and flows target
 // the sanitized offline fixtures. BROKER_SPECS itself is not forked — this file
 // is a subset selection keyed by catalog id.
@@ -62,14 +62,16 @@ const standardOptOut = ({ fields, captcha = false, email = false }) => [
 ];
 
 /** captcha_gate: the human step is FIRST — the flow structurally cannot reach
- * the form before the gate is cleared (same shape as whitepages below). */
-const gateFirstOptOut = ({ fields }) => [
+ * the form before the gate is cleared (same shape as whitepages below).
+ * `email` mirrors a catalog requires_email_verification flag after submit. */
+const gateFirstOptOut = ({ fields, email = false }) => [
   { op: 'wait_for', selector: '#captcha-widget' },
   captchaPause,
   { op: 'wait_for', selector: '#captcha-solved' },
   { op: 'wait_for', selector: '#optout-form' },
   ...fill(fields),
   ...submitAndConfirm,
+  ...(email ? [emailPause, { op: 'wait_for', selector: '#email-confirmed' }] : []),
 ];
 
 export const SPECS = {
@@ -272,6 +274,326 @@ export const SPECS = {
     flows: {
       scan: scanFlow,
       opt_out: standardOptOut({ fields: ['email'] }),
+    },
+  },
+
+  // --- Stage 2.8 (Option B): +22 audited catalog-verified brokers -----------
+  // All 22 carry requires_captcha + requires_email_verification in the
+  // catalog, so every flow below pauses for both gates before/after submit.
+
+  // People Search (10)
+  'addresses-com': {
+    name: 'Addresses.com',
+    searchUrl: 'https://addresses.com',
+    optOutUrl: 'https://www.intelius.com/privacy-center/',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'addresssearch-com': {
+    name: 'AddressSearch',
+    searchUrl: 'https://addresssearch.com',
+    optOutUrl: 'https://www.addresssearch.com/add-update-remove.php',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'anywho-com': {
+    name: 'AnyWho',
+    searchUrl: 'https://anywho.com',
+    optOutUrl: 'https://anywho.com/optout',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'checkpeople-com': {
+    name: 'CheckPeople',
+    searchUrl: 'https://checkpeople.com',
+    optOutUrl: 'https://checkpeople.com/opt-out',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'freepeopledirectory-com': {
+    name: 'FreePeopleDirectory',
+    searchUrl: 'https://freepeopledirectory.com',
+    optOutUrl: 'https://freepeopledirectory.com/optout',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'gladiknow-com': {
+    name: 'GladIKnow',
+    searchUrl: 'https://gladiknow.com',
+    optOutUrl: 'https://gladiknow.com/opt-out',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'goodsearch-com': {
+    name: 'GoodSearch',
+    searchUrl: 'https://goodsearch.com',
+    optOutUrl: 'https://www.goodsearch.com/do-not-sell-my-info',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'familytreenow-com': {
+    name: 'FamilyTreeNow',
+    searchUrl: 'https://familytreenow.com',
+    optOutUrl: 'https://familytreenow.com/do-not-sell',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      // captcha_gate: the human step is FIRST, then the email confirmation.
+      opt_out: gateFirstOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        email: true,
+      }),
+    },
+  },
+  'instantcheckmate-com': {
+    name: 'InstantCheckmate',
+    searchUrl: 'https://instantcheckmate.com',
+    optOutUrl: 'https://instantcheckmate.com/opt-out/',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'truthfinder-com': {
+    name: 'TruthFinder',
+    searchUrl: 'https://truthfinder.com',
+    optOutUrl: 'https://truthfinder.com/opt-out/',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+
+  // Reverse Phone & Contact Lookup (2)
+  'callersmart-com': {
+    name: 'CallerSmart',
+    searchUrl: 'https://callersmart.com',
+    optOutUrl: 'https://callersmart.com/opt-out',
+    requiredFields: ['first_name', 'last_name', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'spydialer-com': {
+    name: 'SpyDialer',
+    searchUrl: 'https://spydialer.com',
+    optOutUrl: 'https://www.spydialer.com/optout',
+    requiredFields: ['first_name', 'last_name', 'email'],
+    flows: {
+      scan: scanFlow,
+      // captcha_gate: the human step is FIRST, then the email confirmation.
+      opt_out: gateFirstOptOut({
+        fields: ['first_name', 'last_name', 'email'],
+        email: true,
+      }),
+    },
+  },
+
+  // Public, Court & Criminal Records (8)
+  'bumper-com': {
+    name: 'Bumper',
+    searchUrl: 'https://bumper.com',
+    optOutUrl: 'https://bumper.com/svc/optout/search/comprehensive_optouts',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'criminalrecords-com': {
+    name: 'CriminalRecords',
+    searchUrl: 'https://criminalrecords.com',
+    optOutUrl: 'https://www.intelius.com/privacy-center/',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'recordsfinder-com': {
+    name: 'RecordsFinder',
+    searchUrl: 'https://recordsfinder.com',
+    optOutUrl: 'https://recordsfinder.com/optout/',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'recordspage-org': {
+    name: 'RecordsPage',
+    searchUrl: 'https://recordspage.org',
+    optOutUrl: 'https://recordspage.org/opt-out/',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'searchbug-com': {
+    name: 'SearchBug',
+    searchUrl: 'https://searchbug.com',
+    optOutUrl: 'https://www.searchbug.com/privacy-requests.aspx',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'searchpublicrecords-com': {
+    name: 'SearchPublicRecords',
+    searchUrl: 'https://searchpublicrecords.com',
+    optOutUrl: 'https://searchpublicrecords.com/help-center/privacy-requests',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'searchquarry-com': {
+    name: 'SearchQuarry',
+    searchUrl: 'https://searchquarry.com',
+    optOutUrl: 'https://www.searchquarry.com/privacy-choices/',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'staterecords-org': {
+    name: 'StateRecords.org',
+    searchUrl: 'https://staterecords.org',
+    optOutUrl: 'https://staterecords.org/optout',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+
+  // Identity, Social & Background Aggregators (2)
+  'kidslivesafe-com': {
+    name: 'KidsLiveSafe',
+    searchUrl: 'https://kidslivesafe.com',
+    optOutUrl: 'https://kidslivesafe.com/help-center/privacy-requests',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
+    },
+  },
+  'pipl-com': {
+    name: 'Pipl',
+    searchUrl: 'https://pipl.com',
+    optOutUrl: 'https://pipl.com/privacy-center',
+    requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    flows: {
+      scan: scanFlow,
+      opt_out: standardOptOut({
+        fields: ['first_name', 'last_name', 'city', 'state', 'email'],
+        captcha: true,
+        email: true,
+      }),
     },
   },
 };
