@@ -37,7 +37,9 @@ const emailPause = {
 const scanFlow = [
   { op: 'wait_for', selector: '#search-results' },
   // a clean scan legitimately finds no listing, so the extract is optional.
-  { op: 'extract_match', selector: '.result-card', optional: true },
+  // Cards (bounded text) feed the SPA-side matcher; found/profileUrl keep the
+  // pre-matcher behaviour for callers that only need "a listing exists".
+  { op: 'extract_card', selector: '.result-card', optional: true, limit: 10 },
   { op: 'capture_screenshot', label: 'before' },
 ];
 

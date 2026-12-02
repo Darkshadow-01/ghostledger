@@ -5,6 +5,7 @@
   import { readFileAsDataUrl, renderLocalReceiptSnapshot } from '../lib/evidence-helper';
   import { sanitizeEvidenceDataUrl, sanitizeHttpsUrl } from '../lib/sanitize';
   import { getSupportedBrokers, runAssistedCheck } from '../lib/extension';
+  import { matchCandidates, resolveMatchAction } from '../lib/matcher';
 
   let {
     open,
@@ -138,6 +139,24 @@
       scanOutcome = result.found ? 'found' : 'not_found';
       if (result.profileUrl) profileUrl = result.profileUrl;
       if (result.pausedFor.includes('email_verify')) optOutOutcome = 'awaiting_email';
+
+      // Local matcher: only a single unambiguous card may fill the listing URL.
+      // `ambiguous` NEVER auto-selects — it stays a human decision in this modal.
+      let matchNote = '';
+      if (profile && result.cards.length > 0) {
+        const action = resolveMatchAction(matchCandidates(profile, result.cards, Date.now()));
+        if (action.action === 'select') {
+          profileUrl = action.profileUrl || profileUrl;
+          scanOutcome = 'found';
+          matchNote = ' The local matcher identified a single matching listing.';
+        } else if (action.action === 'pause_for_human') {
+          profileUrl = '';
+          matchNote =
+            ' Several possible listings matched — pick the right URL yourself below; nothing was auto-selected.';
+        } else {
+          matchNote = ' No listing matched your saved profile — review manually below.';
+        }
+      }
       const shot = result.evidence[0];
       if (shot) {
         evidence = {
@@ -146,10 +165,9 @@
           dataUrl: shot.dataUrl,
           origin: 'extension_capture',
         };
-        assistedStatus = 'Assisted run complete — review the evidence, then Continue.';
+        assistedStatus = `Assisted run complete — review the evidence, then Continue.${matchNote}`;
       } else {
-        assistedStatus =
-          'Run complete, but the tab screenshot needs a toolbar click — attach proof below.';
+        assistedStatus = `Run complete, but the tab screenshot needs a toolbar click — attach proof below.${matchNote}`;
       }
     } catch (err) {
       assistedStatus = null;

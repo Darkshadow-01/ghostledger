@@ -10,6 +10,8 @@ export const MAX_DATA_URL_CHARS = 6_000_000;
 const MAX_FIELD_CHARS = 200;
 const MAX_ALIASES = 20;
 const MAX_ALT_CONTACTS = 5;
+const MAX_CARDS = 20;
+const MAX_CARD_CHARS = 2000;
 const MAX_ALIAS_CHARS = 80;
 const MAX_URL_CHARS = 2048;
 const MAX_ERROR_CHARS = 500;
@@ -141,7 +143,11 @@ export function validateBridgeResponse(resp) {
       : null;
   }
   if (resp.ok !== true) return null;
-  if (!exactKeys(resp, ['v', 'type', 'ok', 'found', 'profileUrl', 'evidence', 'pausedFor', 'captureBlocked'])) return null;
+  // `cards` is optional so older workers stay compatible; nothing else may be added.
+  const baseKeys = ['v', 'type', 'ok', 'found', 'profileUrl', 'evidence', 'pausedFor', 'captureBlocked'];
+  const keys = Object.keys(resp);
+  if (!baseKeys.every((k) => keys.includes(k))) return null;
+  if (!keys.every((k) => baseKeys.includes(k) || k === 'cards')) return null;
   if (typeof resp.found !== 'boolean') return null;
   if (typeof resp.captureBlocked !== 'boolean') return null;
   if (!isProfileUrl(resp.profileUrl)) return null;
@@ -155,6 +161,17 @@ export function validateBridgeResponse(resp) {
   }
   if (!Array.isArray(resp.pausedFor) || resp.pausedFor.length > 8) return null;
   if (!resp.pausedFor.every((r) => typeof r === 'string' && r.length <= 32)) return null;
+  let cards = [];
+  if (resp.cards !== undefined) {
+    if (!Array.isArray(resp.cards) || resp.cards.length > MAX_CARDS) return null;
+    for (const c of resp.cards) {
+      if (!c || typeof c !== 'object') return null;
+      if (!exactKeys(c, ['text', 'profileUrl'])) return null;
+      if (!isBoundedString(c.text, MAX_CARD_CHARS)) return null;
+      if (!isProfileUrl(c.profileUrl)) return null;
+    }
+    cards = resp.cards;
+  }
   return {
     type: 'result',
     ok: true,
@@ -163,5 +180,6 @@ export function validateBridgeResponse(resp) {
     evidence: resp.evidence,
     pausedFor: resp.pausedFor,
     captureBlocked: resp.captureBlocked,
+    cards,
   };
 }

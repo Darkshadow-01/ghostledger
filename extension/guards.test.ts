@@ -28,10 +28,18 @@ import { BROKER_SPECS } from '../src/lib/brokers';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 describe('flow-core: the op vocabulary has no solve operation', () => {
-  it('OPS is exactly the six safe operations (no solve/captcha-solving op exists)', () => {
+  it('OPS is exactly the safe operations (no solve/captcha-solving op exists)', () => {
     assert.deepEqual(
       [...OPS].sort(),
-      ['capture_screenshot', 'click', 'extract_match', 'fill', 'pause_for_human', 'wait_for'].sort(),
+      [
+        'capture_screenshot',
+        'click',
+        'extract_card',
+        'extract_match',
+        'fill',
+        'pause_for_human',
+        'wait_for',
+      ].sort(),
       'the DSL surface must stay free of any solving/auto-submit capability'
     );
     for (const op of OPS) {
@@ -95,6 +103,28 @@ describe('flow-core: construction gate', () => {
           { op: 'click', selector: '#of-submit' },
         ],
       })
+    );
+  });
+
+  it('accepts a bounded extract_card and rejects an unbounded one', () => {
+    assert.ok(
+      validateFlow({
+        mode: 'scan',
+        steps: [{ op: 'extract_card', selector: '.result-card', limit: 10 }],
+      })
+    );
+    for (const limit of [0, 21, 1.5, -1]) {
+      assert.throws(
+        () => validateFlow({ mode: 'scan', steps: [{ op: 'extract_card', selector: '.c', limit }] }),
+        (err: unknown) =>
+          err instanceof FlowValidationError && /bad_extract_limit/.test(err.message),
+        `limit ${limit} must be rejected`
+      );
+    }
+    assert.throws(
+      () => validateFlow({ mode: 'scan', steps: [{ op: 'extract_card' }] }),
+      FlowValidationError,
+      'a selector is required'
     );
   });
 
@@ -232,6 +262,33 @@ describe('guards: bridge response (SPA side)', () => {
     pausedFor: ['captcha'],
     captureBlocked: false,
   };
+
+  it('carries bounded candidate cards for the local matcher', () => {
+    const withCards = {
+      ...okResult,
+      cards: [
+        { text: 'Ada Lovelace, 41, Seattle, WA', profileUrl: 'https://www.spokeo.com/p/1' },
+        { text: 'Ada Lovelace, Portland, OR', profileUrl: '' },
+      ],
+    };
+    const out = validateBridgeResponse(withCards);
+    assert.ok(out);
+    assert.equal(out.cards?.length, 2);
+    assert.equal(out.cards?.[0].text, 'Ada Lovelace, 41, Seattle, WA');
+  });
+
+  it('rejects unbounded or malformed cards', () => {
+    const bad = [
+      { cards: Array(21).fill({ text: 'x', profileUrl: '' }) },
+      { cards: [{ text: 'x'.repeat(2001), profileUrl: '' }] },
+      { cards: [{ text: 'x', profileUrl: 'http://x.test/p' }] },
+      { cards: [{ text: 42, profileUrl: '' }] },
+      { cards: 'nope' },
+    ];
+    for (const patch of bad) {
+      assert.equal(validateBridgeResponse({ ...okResult, ...patch }), null);
+    }
+  });
 
   it('accepts a well-formed result and pong', () => {
     assert.ok(validateBridgeResponse(okResult));

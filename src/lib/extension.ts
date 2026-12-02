@@ -35,6 +35,8 @@ export type AssistedRunResult =
       evidence: Array<{ label: string; dataUrl: string }>;
       pausedFor: string[];
       captureBlocked: boolean;
+      /** Bounded card text for the local matcher; never persisted. */
+      cards: Array<{ text: string; profileUrl: string }>;
     }
   | { ok: false; error: string };
 
@@ -126,5 +128,6 @@ export async function runAssistedCheck(
     evidence: resp.evidence,
     pausedFor: resp.pausedFor,
     captureBlocked: resp.captureBlocked,
+    cards: resp.cards ?? [],
   };
 }

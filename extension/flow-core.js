@@ -9,6 +9,7 @@ export const OPS = Object.freeze([
   'fill',
   'click',
   'extract_match',
+  'extract_card',
   'pause_for_human',
   'capture_screenshot',
 ]);
@@ -83,6 +84,17 @@ export function validateFlow(flow) {
       case 'extract_match':
         if (typeof step.selector !== 'string' || step.selector.length === 0) {
           throw new FlowValidationError(`step_${i}_bad_selector`);
+        }
+        break;
+      case 'extract_card':
+        if (typeof step.selector !== 'string' || step.selector.length === 0) {
+          throw new FlowValidationError(`step_${i}_bad_selector`);
+        }
+        // Bounded: a page cannot make the worker serialize an unbounded DOM.
+        if (step.limit !== undefined) {
+          if (!Number.isInteger(step.limit) || step.limit < 1 || step.limit > 20) {
+            throw new FlowValidationError(`step_${i}_bad_extract_limit`);
+          }
         }
         break;
       case 'pause_for_human':

@@ -54,6 +54,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
  */
 async function runFlow(runId, flow, fields, fromStep = 0, progress = {}) {
   const evidence = [];
+  /** Candidate cards for the SPA-side matcher; never persisted (bounded, transient). */
+  const cards = [];
   const pausedFor = Array.isArray(progress.pausedFor) ? [...progress.pausedFor] : [];
   let found = progress.found === true;
   let profileUrl = typeof progress.profileUrl === 'string' ? progress.profileUrl : '';
@@ -98,6 +100,24 @@ async function runFlow(runId, flow, fields, fromStep = 0, progress = {}) {
           click(await mustFind(step.selector));
           break;
         }
+        case 'extract_card': {
+          const els = Array.from(document.querySelectorAll(step.selector)).slice(
+            0,
+            step.limit ?? 10
+          );
+          if (els.length === 0 && !step.optional) {
+            throw new Error(`extract_no_match:${step.selector}`);
+          }
+          for (const el of els) {
+            const text = (el.innerText || el.textContent || '').trim().slice(0, 2000);
+            if (!text) continue;
+            const href = el.querySelector('a[href^="https://"]')?.href ?? '';
+            cards.push({ text, profileUrl: href });
+            found = true;
+            if (href && !profileUrl) profileUrl = href;
+          }
+          break;
+        }
         case 'extract_match': {
           const el = document.querySelector(step.selector);
           if (el) {
@@ -132,7 +152,7 @@ async function runFlow(runId, flow, fields, fromStep = 0, progress = {}) {
     }
   }
 
-  return { found, profileUrl, evidence, pausedFor, captureBlocked };
+  return { found, profileUrl, evidence, pausedFor, captureBlocked, cards };
 }
 
 // --- DOM adapter -------------------------------------------------------------
