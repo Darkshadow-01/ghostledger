@@ -41,8 +41,10 @@ const scanFlow = [
   { op: 'capture_screenshot', label: 'before' },
 ];
 
+// `navigates` tells the content script to commit this step BEFORE the click:
+// the submit replaces the document, so progress must already point past it.
 const submitAndConfirm = [
-  { op: 'click', selector: '#of-submit' },
+  { op: 'click', selector: '#of-submit', navigates: true },
   { op: 'wait_for', selector: '#confirmation' },
   { op: 'capture_screenshot', label: 'after' },
 ];

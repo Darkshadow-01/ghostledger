@@ -353,9 +353,23 @@ describe('manifest: the whole permission surface', () => {
     fs.readFileSync(path.join(root, 'extension/manifest.json'), 'utf8')
   ) as Record<string, unknown>;
 
-  it('requests only activeTab + scripting', () => {
-    assert.deepEqual(manifest.permissions, ['activeTab', 'scripting']);
-    assert.ok(!JSON.stringify(manifest.permissions).includes('storage'), 'no storage permission');
+  it('requests only activeTab + scripting + storage (session-scoped run state)', () => {
+    assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'storage']);
+  });
+
+  it('the only storage it touches is chrome.storage.session, never local or sync', () => {
+    // A multi-page run needs to survive a navigation, so progress is persisted —
+    // in memory only. Nothing may reach disk: that is the zero-state promise.
+    const sources = ['background.js', 'content.js', 'run-state.js'].map((f) => ({
+      f,
+      text: fs.readFileSync(path.join(root, 'extension', f), 'utf8'),
+    }));
+    for (const { f, text } of sources) {
+      assert.ok(!/chrome\.storage\.(local|sync)/.test(text), `${f} must not use local/sync storage`);
+      for (const match of text.matchAll(/chrome\.storage\.([a-zA-Z]+)/g)) {
+        assert.equal(match[1], 'session', `${f} may only use chrome.storage.session`);
+      }
+    }
   });
 
   it('host permissions are exactly the 45 slice hosts, no <all_urls>', () => {

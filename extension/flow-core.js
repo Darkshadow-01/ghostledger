@@ -72,6 +72,9 @@ export function validateFlow(flow) {
         if (typeof step.selector !== 'string' || step.selector.length === 0) {
           throw new FlowValidationError(`step_${i}_bad_selector`);
         }
+        if (step.navigates !== undefined && typeof step.navigates !== 'boolean') {
+          throw new FlowValidationError(`step_${i}_bad_navigates`);
+        }
         // The gate: submit-shaped clicks need an earlier pause_for_human.
         if (SUBMIT_RE.test(step.selector) && !seenPause) {
           throw new FlowValidationError(`step_${i}_submit_without_human_pause`);

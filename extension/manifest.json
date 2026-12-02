@@ -5,7 +5,8 @@
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4K1n54A2tubhJzGKJH52OOM/luaorAGcklvXOMkS1nN0da4Zd2AO6ULif8+XEusxwBQAz4LULwpcg/oM7RIVWOcWRI0mYtJ57/mjJ4Qdx23ATTE53/GazbZnKrtOHZ9AR9m+wqgqMOiWBPnqshhcNkpGHNTDBnZed2jtUIUvV7XQfjaL+yJoFlJ67soVqto8uUc7DABPOvcy1xbdZjGuZ4YysgJgGSW7BMLn4c8zdTBMC2Ol9Wp/4ZfTQS0McBYQMhgBg4HokJBYndz8tJWGAtNuYeffXF16qLEBeB5XKJ7tq5OA7cS0H2oZ1SB2k3DDwKEKwFAeQFtvaduyLjMPCwIDAQAB",
   "permissions": [
     "activeTab",
-    "scripting"
+    "scripting",
+    "storage"
   ],
   "host_permissions": [
     "https://www.peoplefinders.com/*",

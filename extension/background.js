@@ -1,17 +1,24 @@
 // MV3 service worker: the only bridge between the local SPA (external messages)
 // and the broker tab (content script). Validates every inbound message with the
-// shared hand-rolled guards, runs flows, relays viewport captures, and keeps
-// zero state — the storage permission is not requested, so nothing a run
-// touches can outlive it.
+// shared hand-rolled guards, runs flows, relays viewport captures.
+//
+// State policy: run PROGRESS lives in chrome.storage.session (memory-only,
+// cleared when the browser closes) so a flow survives a navigation and a worker
+// restart. Evidence bytes stay in memory. Nothing is ever written to disk —
+// the guards suite pins that.
 
 import { PROTOCOL_VERSION, isAllowedOrigin, isPing, validateRun } from './guards.js';
 import { SPECS, SPEC_KEYS } from './specs.js';
 import { validateFlow } from './flow-core.js';
+import { createRunStore, resumePlan } from './run-state.js';
 
 const VERSION = '0.1.0';
 /** runId -> { resolve, reject, tabId } for in-flight assisted runs. */
 const pending = new Map();
+const store = createRunStore(chrome.storage.session);
 let keepalive = null;
+/** Guards against two resumes for one navigation. */
+let resuming = false;
 
 function errorResult(error) {
   return {
@@ -86,6 +93,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // async response
   }
 
+  // Progress from the page: what the worker must remember if this document
+  // disappears (navigation) or the worker itself is restarted.
+  if (msg.type === 'step' || msg.type === 'paused') {
+    void (async () => {
+      const state = await store.load();
+      // Only the tab that owns the run may move it forward.
+      if (!state || state.tabId !== sender.tab.id) return;
+      await store.progress(msg.runId, {
+        ...(msg.type === 'step' ? { stepIndex: msg.stepIndex, pausedAt: null } : {}),
+        ...(msg.type === 'paused' ? { pausedAt: msg.stepIndex } : {}),
+        ...(msg.progress && typeof msg.progress === 'object' ? msg.progress : {}),
+      });
+    })();
+    sendResponse({ ok: true });
+    return false;
+  }
+
   if (msg.type === 'flow-done' || msg.type === 'flow-error') {
     const entry = pending.get(msg.runId);
     if (entry) {
@@ -99,6 +123,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return false;
 });
 
+// --- multi-page continuity ----------------------------------------------------
+// The flow can land on a new document (submit -> confirmation, email link). The
+// content script is gone with the old page; re-inject it at the step the worker
+// remembers. Only the run's own tab may trigger this.
+chrome.tabs.onUpdated.addListener((tabId, info) => {
+  if (info.status !== 'complete') return;
+  void (async () => {
+    if (resuming) return;
+    const plan = resumePlan(await store.load(), tabId);
+    if (!plan) return;
+    resuming = true;
+    try {
+      await sendFlow(tabId, plan);
+    } catch {
+      // The document may still be settling; the next navigation retries, and a
+      // run that truly cannot resume fails through the SPA's port instead.
+    } finally {
+      resuming = false;
+    }
+  })();
+});
+
 // If the human closes the broker tab mid-run, fail loudly instead of hanging.
 chrome.tabs.onRemoved.addListener((tabId) => {
   for (const [runId, entry] of pending) {
@@ -108,6 +154,38 @@ chrome.tabs.onRemoved.addListener((tabId) => {
     }
   }
 });
+
+/** Inject the flow into a tab at `fromStep`, returning once the page accepted it. */
+function sendFlow(tabId, plan) {
+  return chrome.scripting
+    .executeScript({ target: { tabId }, files: ['content.js'] })
+    .then(
+      () =>
+        new Promise((resolve, reject) => {
+          chrome.tabs.sendMessage(
+            tabId,
+            {
+              source: 'ghostledger-bg',
+              type: plan.fromStep > 0 ? 'resume' : 'run',
+              runId: plan.runId,
+              flow: plan.flow,
+              fields: plan.fields,
+              fromStep: plan.fromStep,
+              progress: plan.progress,
+            },
+            (ack) => {
+              if (chrome.runtime.lastError) {
+                reject(new Error(`content_unreachable: ${chrome.runtime.lastError.message}`));
+              } else if (!ack || ack.accepted !== true) {
+                reject(new Error('content_rejected_run'));
+              } else {
+                resolve(undefined);
+              }
+            }
+          );
+        })
+    );
+}
 
 async function startRun(run) {
   const spec = SPECS[run.brokerId];
@@ -119,32 +197,44 @@ async function startRun(run) {
   const url = run.mode === 'scan' ? spec.searchUrl : spec.optOutUrl;
   const tab = await chrome.tabs.create({ url, active: true });
   const runId = crypto.randomUUID();
+  const state = await store.begin({
+    runId,
+    tabId: tab.id,
+    brokerId: run.brokerId,
+    mode: run.mode,
+    flow,
+    fields: run.fields,
+  });
   startKeepalive();
+  let ok = false;
   try {
     await waitForTabComplete(tab.id, 30_000);
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
 
     const result = await new Promise((resolve, reject) => {
       pending.set(runId, { resolve, reject, tabId: tab.id });
-      chrome.tabs.sendMessage(
-        tab.id,
-        { source: 'ghostledger-bg', type: 'run', runId, flow, fields: run.fields },
-        (ack) => {
-          if (chrome.runtime.lastError) {
-            pending.delete(runId);
-            reject(new Error(`content_unreachable: ${chrome.runtime.lastError.message}`));
-          } else if (!ack || ack.accepted !== true) {
-            pending.delete(runId);
-            reject(new Error('content_rejected_run'));
-          }
-        }
-      );
+      sendFlow(tab.id, {
+        runId,
+        flow,
+        fields: run.fields,
+        fromStep: 0,
+        progress: {
+          found: state.found,
+          profileUrl: state.profileUrl,
+          pausedFor: state.pausedFor,
+          captureBlocked: state.captureBlocked,
+        },
+      }).catch((err) => {
+        pending.delete(runId);
+        reject(err);
+      });
     });
 
+    ok = true;
     return { v: PROTOCOL_VERSION, type: 'result', ok: true, ...result };
   } finally {
     stopKeepalive();
     pending.delete(runId);
+    void store.finish(runId, ok);
     chrome.tabs.remove(tab.id).catch(() => {
       /* already closed */
     });

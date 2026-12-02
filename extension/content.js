@@ -15,7 +15,8 @@ let overlaySeq = 0;
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false;
-  if (!msg || msg.source !== 'ghostledger-bg' || msg.type !== 'run') return false;
+  if (!msg || msg.source !== 'ghostledger-bg') return false;
+  if (msg.type !== 'run' && msg.type !== 'resume') return false;
   if (running) {
     sendResponse({ accepted: false, error: 'run_already_in_progress' });
     return false;
@@ -23,7 +24,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   running = true;
   sendResponse({ accepted: true });
 
-  runFlow(msg.runId, msg.flow, msg.fields ?? {})
+  // A resume arrives after a navigation: same run, later step, and the progress
+  // the worker accumulated before this document existed.
+  const fromStep = msg.type === 'resume' && Number.isInteger(msg.fromStep) ? msg.fromStep : 0;
+  runFlow(msg.runId, msg.flow, msg.fields ?? {}, fromStep, msg.progress ?? {})
     .then((result) => {
       chrome.runtime.sendMessage({ source: BG_SOURCE, type: 'flow-done', runId: msg.runId, result });
     })
@@ -41,15 +45,40 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return false;
 });
 
-/** Executes a pre-validated flow against the live DOM. */
-async function runFlow(runId, flow, fields) {
+/**
+ * Executes a pre-validated flow against the live DOM.
+ *
+ * `fromStep` > 0 means this document inherited the run: the previous page is
+ * gone, so the loop starts where the worker last recorded progress and seeds
+ * the accumulated result from `progress`.
+ */
+async function runFlow(runId, flow, fields, fromStep = 0, progress = {}) {
   const evidence = [];
-  const pausedFor = [];
-  let found = false;
-  let profileUrl = '';
-  let captureBlocked = false;
+  const pausedFor = Array.isArray(progress.pausedFor) ? [...progress.pausedFor] : [];
+  let found = progress.found === true;
+  let profileUrl = typeof progress.profileUrl === 'string' ? progress.profileUrl : '';
+  let captureBlocked = progress.captureBlocked === true;
 
-  for (const [i, step] of flow.steps.entries()) {
+  const snapshot = () => ({ found, profileUrl, pausedFor, captureBlocked });
+  // Resolves once the worker has the update (or immediately if it is gone):
+  // progress must be durable BEFORE a step that can destroy this document.
+  const report = (type, index, extra = {}) =>
+    new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage(
+          { source: BG_SOURCE, type, runId, stepIndex: index, progress: snapshot(), ...extra },
+          () => {
+            void chrome.runtime.lastError; // worker asleep: the flow still runs
+            resolve();
+          }
+        );
+      } catch {
+        resolve();
+      }
+    });
+
+  for (let i = fromStep; i < flow.steps.length; i += 1) {
+    const step = flow.steps[i];
     try {
       switch (step.op) {
         case 'wait_for':
@@ -61,9 +90,14 @@ async function runFlow(runId, flow, fields) {
           fillField(await mustFind(step.selector), value);
           break;
         }
-        case 'click':
+        case 'click': {
+          // A submit that navigates destroys this script mid-click: commit the
+          // step BEFORE clicking so the next document resumes after it instead
+          // of submitting twice.
+          if (step.navigates) await report('step', i + 1);
           click(await mustFind(step.selector));
           break;
+        }
         case 'extract_match': {
           const el = document.querySelector(step.selector);
           if (el) {
@@ -84,11 +118,15 @@ async function runFlow(runId, flow, fields) {
           break;
         }
         case 'pause_for_human':
+          // Persist the pause first: if the human's action navigates the page,
+          // the worker treats the navigation as the completed step.
+          await report('paused', i);
           await pauseForHuman(step, pausedFor);
           break;
         default:
           throw new Error(`unknown_op:${step.op}`);
       }
+      if (step.op !== 'click' || !step.navigates) await report('step', i + 1);
     } catch (err) {
       throw new Error(`step_${i}_${step.op}: ${err?.message ?? err}`);
     }
