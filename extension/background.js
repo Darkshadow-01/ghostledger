@@ -155,36 +155,58 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   }
 });
 
+/** Live-spike brokers whose opt-out form needs the framework-safe connector. */
+const CONNECTOR_HOSTS = [
+  'www.whitepages.com',
+  'www.spokeo.com',
+  'www.fastpeoplesearch.com',
+  'www.truepeoplesearch.com',
+  'www.intelius.com',
+];
+
+/** Connector files for the page in `tabId`, or [] when it has none. */
+async function connectorFilesFor(tabId) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    const host = new URL(tab.url ?? '').hostname;
+    return CONNECTOR_HOSTS.includes(host)
+      ? ['connectors/framework.js', `connectors/${host}.js`]
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Inject the flow into a tab at `fromStep`, returning once the page accepted it. */
-function sendFlow(tabId, plan) {
-  return chrome.scripting
-    .executeScript({ target: { tabId }, files: ['content.js'] })
-    .then(
-      () =>
-        new Promise((resolve, reject) => {
-          chrome.tabs.sendMessage(
-            tabId,
-            {
-              source: 'ghostledger-bg',
-              type: plan.fromStep > 0 ? 'resume' : 'run',
-              runId: plan.runId,
-              flow: plan.flow,
-              fields: plan.fields,
-              fromStep: plan.fromStep,
-              progress: plan.progress,
-            },
-            (ack) => {
-              if (chrome.runtime.lastError) {
-                reject(new Error(`content_unreachable: ${chrome.runtime.lastError.message}`));
-              } else if (!ack || ack.accepted !== true) {
-                reject(new Error('content_rejected_run'));
-              } else {
-                resolve(undefined);
-              }
-            }
-          );
-        })
+async function sendFlow(tabId, plan) {
+  const connector = await connectorFilesFor(tabId);
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: [...connector, 'content.js'],
+  });
+  return new Promise((resolve, reject) => {
+    chrome.tabs.sendMessage(
+      tabId,
+      {
+        source: 'ghostledger-bg',
+        type: plan.fromStep > 0 ? 'resume' : 'run',
+        runId: plan.runId,
+        flow: plan.flow,
+        fields: plan.fields,
+        fromStep: plan.fromStep,
+        progress: plan.progress,
+      },
+      (ack) => {
+        if (chrome.runtime.lastError) {
+          reject(new Error(`content_unreachable: ${chrome.runtime.lastError.message}`));
+        } else if (!ack || ack.accepted !== true) {
+          reject(new Error('content_rejected_run'));
+        } else {
+          resolve(undefined);
+        }
+      }
     );
+  });
 }
 
 async function startRun(run) {

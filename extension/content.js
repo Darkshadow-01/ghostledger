@@ -190,6 +190,12 @@ function waitFor(selector, timeoutMs) {
 }
 
 function fillField(el, value) {
+  // Per-host connector (React/Vue forms) when one was injected for this page.
+  const connector = globalThis.GL_CONNECTORS?.[location.hostname];
+  if (typeof connector === 'function') {
+    connector(el, value);
+    return;
+  }
   if (el instanceof HTMLTextAreaElement) el.value = value;
   else if (el instanceof HTMLInputElement) el.value = value;
   else if (el.isContentEditable) el.textContent = value;
