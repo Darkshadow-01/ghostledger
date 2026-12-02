@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { BrokerCategory, FlowType } from '../types/ghostledger';
-import { BROKER_SPECS } from './brokers';
+import { BROKER_SPECS, familyOf } from './brokers';
 import { SPEC_KEYS } from '../../extension/specs.js';
 
 const CATEGORIES: readonly BrokerCategory[] = [
@@ -89,6 +89,27 @@ describe('catalog truthfulness (Stage 2.7 Wave B)', () => {
         `${s.id}: recheck_days`
       );
       assert.ok(s.required_fields.length > 0, `${s.id}: required_fields`);
+    }
+  });
+});
+
+describe('broker families: data brokers vs self-service guides', () => {
+  it('classifies every category into exactly one family', () => {
+    for (const category of CATEGORIES) {
+      const family = familyOf(category);
+      assert.ok(family === 'data_broker' || family === 'guide', `${category}: ${family}`);
+    }
+  });
+
+  it('keeps people-search, reverse-phone and public-records as removal targets', () => {
+    for (const category of ['people_search', 'reverse_phone', 'public_records'] as const) {
+      assert.equal(familyOf(category), 'data_broker', `${category} is a third-party target`);
+    }
+  });
+
+  it('keeps identity/social, social platforms and search engines as guides', () => {
+    for (const category of ['identity_social', 'social_platform', 'search_engine'] as const) {
+      assert.equal(familyOf(category), 'guide', `${category} is self-service`);
     }
   });
 });

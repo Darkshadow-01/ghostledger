@@ -21,6 +21,11 @@
   } from '../lib/account-vault';
   import { hasMinPasswordLength, isValidEmail } from '../lib/auth-validation';
   import {
+    pickRecoverySegment,
+    recoverySegmentMatches,
+    type RecoveryCheck,
+  } from '../lib/recovery-check';
+  import {
     requestResetLinkOnServer,
     validateResetTokenOnServer,
     completeMfaChallengeOnServer,
@@ -71,6 +76,9 @@
   } | null>(null);
   let recoveryConfirmed = $state(false);
   let copiedKey = $state(false);
+  /** One random non-GL segment the person must retype before the vault opens. */
+  let recoveryCheck = $state<RecoveryCheck>({ index: 0, segment: '' });
+  let recoveryCheckInput = $state('');
 
   // Sign In state
   let signinEmail = $state('');
@@ -189,6 +197,9 @@
   );
   const passwordStrengthRatio = $derived(Math.min(signupPassword.length / 16, 1));
   const keyParts = $derived(pendingRecovery ? pendingRecovery.recoveryKey.split('-') : []);
+  const recoveryCheckValid = $derived(
+    recoverySegmentMatches(recoveryCheck.segment, recoveryCheckInput)
+  );
 
   async function handleSignUp(e: SubmitEvent) {
     e.preventDefault();
@@ -202,6 +213,10 @@
         password: signupPassword,
       });
       pendingRecovery = result;
+      recoveryCheck = pickRecoverySegment(result.recoveryKey);
+      recoveryCheckInput = '';
+      recoveryConfirmed = false;
+      copiedKey = false;
     } catch (err) {
       error = err instanceof Error ? err.message : 'Unable to create account.';
     } finally {
@@ -556,9 +571,32 @@
               </span>
             </label>
 
+            <div class="mt-4">
+              <label
+                for="recovery-backcheck"
+                class="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Confirm you saved it: type segment {recoveryCheck.index} of your recovery key
+              </label>
+              <input
+                id="recovery-backcheck"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                bind:value={recoveryCheckInput}
+                placeholder="XXXX"
+                class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm tracking-wider text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+              {#if recoveryCheckInput.length > 0 && !recoveryCheckValid}
+                <p class="mt-1.5 text-xs text-[var(--danger-text)]">
+                  That does not match segment {recoveryCheck.index} of the key shown above.
+                </p>
+              {/if}
+            </div>
+
             <button
               type="button"
-              disabled={!recoveryConfirmed}
+              disabled={!recoveryConfirmed || !recoveryCheckValid}
               onclick={() => pendingRecovery && onAuthenticated(pendingRecovery.session)}
               class="mt-6 w-full min-h-[44px] rounded-md bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors active:scale-[0.985]"
             >

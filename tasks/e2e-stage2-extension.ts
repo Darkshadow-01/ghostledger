@@ -348,7 +348,22 @@ async function main(): Promise<void> {
     await page
       .locator('label:has-text("I have stored this recovery key") input[type="checkbox"]')
       .check();
-    await page.locator('button:has-text("Continue to GhostLedger")').click();
+    // Phase 4 gate: the checkbox alone is not enough; one segment must be retyped.
+    const continueBtn = page.locator('button:has-text("Continue to GhostLedger")');
+    if (await continueBtn.isEnabled()) {
+      throw new Error('recovery back-check did not gate the continue button');
+    }
+    // The key renders one span per segment, so read them in order.
+    const keyParts = (
+      await page.locator('[data-testid="one-time-recovery-key"] .select-all span').allInnerTexts()
+    ).map((t) => t.trim());
+    const segIndex = Number(
+      (await page.locator('label[for="recovery-backcheck"]').innerText()).match(/segment (\d+)/)?.[1] ??
+        0
+    );
+    const segment = keyParts[segIndex] ?? '';
+    await page.locator('#recovery-backcheck').fill(segment);
+    await continueBtn.click();
     await page.locator('#onboard-fn').waitFor();
     await page.locator('#onboard-fn').fill('Jamie');
     await page.locator('#onboard-ln').fill('Extension');

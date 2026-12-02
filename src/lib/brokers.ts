@@ -15,6 +15,26 @@ export const CATEGORY_LABELS: Record<BrokerCategory, string> = {
   search_engine: 'Search Engines',
 };
 
+/**
+ * A people-search/records broker is a third-party removal target; a social or
+ * search platform is a self-service guide. Conflating the two makes the
+ * "tracked" count imply removal work that does not exist for guides.
+ */
+export type BrokerFamily = 'data_broker' | 'guide';
+
+export const FAMILY_LABELS: Record<BrokerFamily, string> = {
+  data_broker: 'Data Brokers',
+  guide: 'Search & Social Guides',
+};
+
+export function familyOf(category: BrokerCategory): BrokerFamily {
+  return category === 'identity_social' ||
+    category === 'social_platform' ||
+    category === 'search_engine'
+    ? 'guide'
+    : 'data_broker';
+}
+
 const VERIFIED_BROKERS: BrokerSpec[] = [
   {
     id: 'spokeo',

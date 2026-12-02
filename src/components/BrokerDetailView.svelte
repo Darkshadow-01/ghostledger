@@ -33,6 +33,7 @@
   import { isRecheckDue, validateConfirmationEvidence } from '../lib/state-machine';
   import { pairBeforeAfter } from '../lib/evidence-pair';
   import { sanitizeEvidenceDataUrl } from '../lib/sanitize';
+  import { focusTrap } from '../lib/focus-trap';
   import StatusIndicator from './StatusIndicator.svelte';
 
   const STEP_LABELS = ['Scanned', 'Exposure', 'Submitted', 'Confirmed'];
@@ -112,6 +113,7 @@
 
   async function handleEditSubmit(e: Event) {
     e.preventDefault();
+    if (manageBusy) return;
     manageError = null;
     manageSuccess = null;
     manageBusy = true;
@@ -187,6 +189,11 @@
   const due = $derived(isRecheckDue(record));
   const currentStep = $derived(activeStepIndex(record.state));
   const evidenceSplit = $derived(pairBeforeAfter(record.evidence));
+  /** Preview-only control: never shown in the normal product UI. */
+  const debugEnabled =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('debug') === '1';
+  let lightbox = $state<{ src: string; alt: string } | null>(null);
 
   async function handleConfirmClick() {
     actionError = null;
@@ -457,7 +464,7 @@
               <span>Confirm Removed</span>
             </button>
 
-            {#if !due}
+            {#if !due && debugEnabled}
               <button
                 type="button"
                 onclick={onSimulateOverdueForPreview}
@@ -505,12 +512,22 @@
                     {side.label}
                   </div>
                   {#if side.item && sanitizeEvidenceDataUrl(side.item.data_url)}
-                    <img
-                      src={sanitizeEvidenceDataUrl(side.item.data_url)}
-                      alt="{spec.name} {side.label.toLowerCase()} evidence"
-                      referrerpolicy="no-referrer"
-                      class="mt-1.5 h-32 w-full rounded object-cover bg-black/20"
-                    />
+                    <button
+                      type="button"
+                      onclick={() =>
+                        (lightbox = {
+                          src: sanitizeEvidenceDataUrl(side.item.data_url) as string,
+                          alt: `${spec.name} ${side.label.toLowerCase()} evidence`,
+                        })}
+                      class="mt-1.5 block w-full cursor-zoom-in"
+                    >
+                      <img
+                        src={sanitizeEvidenceDataUrl(side.item.data_url)}
+                        alt="{spec.name} {side.label.toLowerCase()} evidence"
+                        referrerpolicy="no-referrer"
+                        class="h-32 w-full rounded object-cover bg-black/20"
+                      />
+                    </button>
                   {:else if side.item}
                     <div class="mt-1.5 flex h-32 items-center justify-center rounded bg-[var(--bg-subtle)] text-[11px] text-[var(--text-muted)]">
                       no preview
@@ -545,12 +562,18 @@
             class="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3"
           >
             {#if safeSrc}
-              <img
-                src={safeSrc}
-                alt="{spec.name} {item.kind} evidence"
-                referrerpolicy="no-referrer"
-                class="h-36 w-full rounded object-cover bg-black/20"
-              />
+              <button
+                type="button"
+                onclick={() => (lightbox = { src: safeSrc, alt: `${spec.name} ${item.kind} evidence` })}
+                class="block w-full cursor-zoom-in"
+              >
+                <img
+                  src={safeSrc}
+                  alt="{spec.name} {item.kind} evidence"
+                  referrerpolicy="no-referrer"
+                  class="h-36 w-full rounded object-cover bg-black/20"
+                />
+              </button>
             {/if}
             <div class="mt-2.5 text-xs font-medium text-[var(--text-primary)]">
               {item.kind} · {new Date(item.taken_at).toISOString().slice(0, 16).replace('T', ' ')}
@@ -767,4 +790,29 @@
       </div>
     </section>
   {/if}
+
+{#if lightbox}
+  <div
+    use:focusTrap={{ onEscape: () => (lightbox = null) }}
+    class="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Evidence preview"
+    tabindex="-1"
+  >
+    <button
+      type="button"
+      onclick={() => (lightbox = null)}
+      class="absolute right-4 top-4 inline-flex min-h-[38px] items-center rounded-md border border-white/30 bg-black/50 px-3 py-1.5 text-xs font-medium text-white hover:bg-black/70"
+    >
+      Close
+    </button>
+    <img
+      src={lightbox.src}
+      alt={lightbox.alt}
+      referrerpolicy="no-referrer"
+      class="max-h-[90vh] max-w-full rounded object-contain"
+    />
+  </div>
+{/if}
 </div>

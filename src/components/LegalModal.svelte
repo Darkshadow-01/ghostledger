@@ -2,6 +2,7 @@
   import { fade, fly } from 'svelte/transition';
   import { FileText, ShieldCheck, X } from 'lucide-svelte';
   import type { LegalTab } from '../lib/routes';
+  import { focusTrap } from '../lib/focus-trap';
 
   let {
     open,
@@ -34,6 +35,7 @@
     onclick={(e) => {
       if (e.target === e.currentTarget) onClose();
     }}
+    use:focusTrap
     onkeydown={(e) => e.key === 'Escape' && onClose()}
     class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 sm:p-4 backdrop-blur-xs"
     role="dialog"

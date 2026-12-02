@@ -6,6 +6,7 @@
   import { sanitizeEvidenceDataUrl, sanitizeHttpsUrl } from '../lib/sanitize';
   import { getSupportedBrokers, runAssistedCheck } from '../lib/extension';
   import { matchCandidates, resolveMatchAction } from '../lib/matcher';
+  import { focusTrap } from '../lib/focus-trap';
 
   let {
     open,
@@ -203,10 +204,12 @@
 {#if open}
   <div
     transition:fade={{ duration: 140 }}
+    use:focusTrap
     class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 sm:p-4 backdrop-blur-xs"
     role="dialog"
     aria-modal="true"
     aria-labelledby="pause-modal-title"
+    tabindex="-1"
   >
     <div
       transition:fly={{ y: 12, duration: 180 }}

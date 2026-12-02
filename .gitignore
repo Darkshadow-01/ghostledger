@@ -12,3 +12,4 @@ coverage/
 *.db-shm
 *.sqlite*
 graphify-out/
+tasks/live-spike-results.json

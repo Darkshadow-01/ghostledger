@@ -21,7 +21,7 @@
     LedgerVerificationResult,
     UserProfile,
   } from '../types/ghostledger';
-  import { CATEGORY_LABELS } from '../lib/brokers';
+  import { CATEGORY_LABELS, FAMILY_LABELS, familyOf } from '../lib/brokers';
   import { runBatchPreFlight, type BatchPreflightSummary } from '../lib/preflight';
   import { isRecheckDue } from '../lib/state-machine';
   import { computeRiskScore, RISK_BANDS, RISK_FORMULA, RISK_HONESTY_NOTE } from '../lib/risk-score';
@@ -102,6 +102,7 @@
   let customBusy = $state(false);
 
   async function handleAddCustomBroker() {
+    if (customBusy) return;
     customError = null;
     customBusy = true;
     try {
@@ -206,6 +207,16 @@
       counts[spec.category] += 1;
     }
     return counts;
+  });
+
+  const familyCounts = $derived.by(() => {
+    let data_broker = 0;
+    let guide = 0;
+    for (const spec of visibleSpecs) {
+      if (familyOf(spec.category) === 'data_broker') data_broker += 1;
+      else guide += 1;
+    }
+    return { data_broker, guide };
   });
 
   const filteredSpecs = $derived.by(() => {
@@ -316,14 +327,12 @@
       </h1>
       <p class="mt-1 text-sm text-[var(--text-secondary)]">
         {#if showPending}
-          {stats.total} tracked brokers &amp; platforms ({stats.verifiedCount} verified specs · {stats.unverifiedCount}
-          unverified or retired{stats.customCount ? ` · ${stats.customCount} custom` : ''}) · identity
-          stored only in your encrypted vault (zero server-side PII)
+          {familyCounts.data_broker} data brokers (third-party removal targets) · {familyCounts.guide}
+          search &amp; social guides (self-service deletion links) · identity stored only in your
+          encrypted vault (zero server-side PII)
         {:else}
-          {stats.verifiedCount} verified{stats.customCount
-            ? ` + ${stats.customCount} custom`
-            : ''} brokers &amp; platforms · identity stored only in your encrypted vault
-          (zero server-side PII)
+          {familyCounts.data_broker} data brokers · {familyCounts.guide} search &amp; social guides ·
+          identity stored only in your encrypted vault (zero server-side PII)
         {/if}
       </p>
     </div>
@@ -479,6 +488,13 @@
   </section>
 
   <div class="space-y-3">
+    <p class="text-[11px] leading-relaxed text-[var(--text-muted)]">
+      <span class="font-medium text-[var(--text-secondary)]">{FAMILY_LABELS.data_broker}:</span>
+      People Search, Reverse Phone, Public Records — third-party removal targets.
+      <span class="ml-2 font-medium text-[var(--text-secondary)]">{FAMILY_LABELS.guide}:</span>
+      Identity &amp; Social, Social Platforms, Search Engines — self-service deletion links, not
+      removal targets.
+    </p>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div
         role="tablist"

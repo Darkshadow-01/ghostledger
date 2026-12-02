@@ -102,6 +102,7 @@
 
   async function handleCheckBreaches(e: SubmitEvent) {
     e.preventDefault();
+    if (checking) return;
     const targetEmail = lookupEmail.trim().toLowerCase();
     if (!targetEmail || !targetEmail.includes('@')) {
       lookupError = 'Enter a valid email address to check.';
@@ -160,6 +161,7 @@
 
   async function handleImportPaste(e: SubmitEvent) {
     e.preventDefault();
+    if (saving) return;
     pasteError = null;
     statusNotice = null;
 

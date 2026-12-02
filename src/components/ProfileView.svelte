@@ -39,6 +39,7 @@
   import { parseRestoreArchive } from '../lib/zip-import';
   import { triggerBlobDownload } from '../lib/evidence-helper';
   import SkeletonLoader from './SkeletonLoader.svelte';
+  import { encodeQr, qrPathData } from '../lib/qr';
 
   type SettingsPane = 'data-profile' | 'account-keys' | 'security' | 'appearance' | 'ownership';
 
@@ -237,6 +238,15 @@
   let mfaRecoveryCodes = $state<string[] | null>(null); // shown exactly once, after enable
   let mfaDisablePassword = $state('');
   let mfaBusy = $state(false);
+  /** Local path data only: no QR image request ever leaves the browser. */
+  const mfaQr = $derived.by(() => {
+    if (!mfaUri) return null;
+    try {
+      return qrPathData(encodeQr(mfaUri));
+    } catch {
+      return null;
+    }
+  });
 
   async function loadMfaStatus(): Promise<void> {
     try {
@@ -264,6 +274,7 @@
 
   async function handleMfaEnable(e: SubmitEvent): Promise<void> {
     e.preventDefault();
+    if (mfaBusy) return;
     mfaBusy = true;
     error = null;
     statusMessage = null;
@@ -283,6 +294,7 @@
 
   async function handleMfaDisable(e: SubmitEvent): Promise<void> {
     e.preventDefault();
+    if (mfaBusy) return;
     mfaBusy = true;
     error = null;
     statusMessage = null;
@@ -342,6 +354,7 @@
 
   async function handleSaveLocation(e: SubmitEvent) {
     e.preventDefault();
+    if (busy) return;
     error = null;
     statusMessage = null;
     busy = true;
@@ -372,6 +385,7 @@
 
   async function handlePasswordUpdate(e: SubmitEvent) {
     e.preventDefault();
+    if (busy) return;
     error = null;
     statusMessage = null;
     busy = true;
@@ -389,6 +403,7 @@
 
   async function handleRotateKey(e: SubmitEvent) {
     e.preventDefault();
+    if (busy) return;
     error = null;
     statusMessage = null;
     busy = true;
@@ -1147,6 +1162,21 @@
             </div>
           {:else if mfaPhase === 'setup' && mfaEnabled === false}
             <form onsubmit={handleMfaEnable} class="mt-4 space-y-4">
+              {#if mfaQr}
+                <div class="flex flex-col items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-white p-4">
+                  <svg
+                    viewBox="0 0 {mfaQr.dim} {mfaQr.dim}"
+                    class="h-44 w-44"
+                    shape-rendering="crispEdges"
+                    role="img"
+                    aria-label="TOTP setup QR code"
+                  >
+                    <rect width={mfaQr.dim} height={mfaQr.dim} fill="#fff" />
+                    <path d={mfaQr.d} fill="#000" />
+                  </svg>
+                  <p class="text-[11px] text-[var(--text-muted)]">Scan with your authenticator app</p>
+                </div>
+              {/if}
               <div>
                 <label for="mfa-secret" class="block text-xs font-medium text-[var(--text-secondary)]">
                   Manual-entry secret (add this to your authenticator app)

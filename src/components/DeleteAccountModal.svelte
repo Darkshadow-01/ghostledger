@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fade, fly } from 'svelte/transition';
   import { AlertTriangle } from 'lucide-svelte';
+  import { focusTrap } from '../lib/focus-trap';
 
   let {
     open,
@@ -44,6 +45,7 @@
 {#if open}
   <div
     transition:fade={{ duration: 140 }}
+    use:focusTrap
     class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 sm:p-4 backdrop-blur-xs"
     role="alertdialog"
     aria-modal="true"

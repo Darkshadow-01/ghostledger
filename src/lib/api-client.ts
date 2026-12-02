@@ -7,6 +7,13 @@ import type {
 let inMemoryCsrfToken = '';
 let inFlightBootstrap: Promise<ServerSessionBootstrap> | null = null;
 
+/** No request may hang forever: a stuck socket is a user-visible failure. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
+function isAbortLike(err: unknown): boolean {
+  return err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+}
+
 export function setCsrfToken(token: string): void {
   inMemoryCsrfToken = token;
 }
@@ -36,17 +43,31 @@ async function apiRequest<T>(
     headers['X-CSRF-Token'] = inMemoryCsrfToken;
   }
 
-  const res = await fetch(path, {
-    method,
-    credentials: 'include',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: 'include',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (err) {
+    if (isAbortLike(err)) {
+      throw new Error('The request timed out. Check your connection and try again.');
+    }
+    throw err instanceof Error ? err : new Error('Network request failed.');
+  }
 
   const contentType = res.headers.get('content-type') || '';
-  const data = contentType.includes('application/json')
-    ? ((await res.json()) as Record<string, unknown>)
-    : null;
+  let data: Record<string, unknown> | null = null;
+  if (contentType.includes('application/json') && res.status !== 204) {
+    try {
+      data = (await res.json()) as Record<string, unknown>;
+    } catch {
+      throw new Error('The server returned an invalid response. Try again.');
+    }
+  }
 
   if (data && typeof data.csrfToken === 'string' && data.csrfToken) {
     inMemoryCsrfToken = data.csrfToken;

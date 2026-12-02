@@ -15,6 +15,7 @@
   import { CATEGORY_LABELS } from '../lib/brokers';
   import { formatStateLabel } from '../lib/state-machine';
   import type { ActiveRoute } from '../lib/routes';
+  import { focusTrap } from '../lib/focus-trap';
 
   interface CommandItem {
     id: string;
@@ -226,6 +227,7 @@
       if (e.target === e.currentTarget) onClose();
     }}
     onkeydown={handleKeyDown}
+    use:focusTrap
     class="fixed inset-0 z-50 flex items-start justify-center bg-black/55 px-4 pt-[10vh] backdrop-blur-xs"
     role="dialog"
     aria-modal="true"
