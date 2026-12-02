@@ -9,6 +9,7 @@ export const PROTOCOL_VERSION = 1;
 export const MAX_DATA_URL_CHARS = 6_000_000;
 const MAX_FIELD_CHARS = 200;
 const MAX_ALIASES = 20;
+const MAX_ALT_CONTACTS = 5;
 const MAX_ALIAS_CHARS = 80;
 const MAX_URL_CHARS = 2048;
 const MAX_ERROR_CHARS = 500;
@@ -65,14 +66,46 @@ export function validateRun(msg, brokerIds) {
 
   const f = msg.fields;
   if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
-  const allowed = ['first_name', 'last_name', 'email', 'city', 'state', 'profile_url', 'aliases'];
+  const allowed = [
+    'first_name',
+    'last_name',
+    'email',
+    'phone',
+    'city',
+    'state',
+    'street_address',
+    'zip_code',
+    'birth_year',
+    'profile_url',
+    'aliases',
+    'alt_emails',
+    'alt_phones',
+  ];
   if (!Object.keys(f).every((k) => allowed.includes(k))) return null;
 
   const fields = {};
-  for (const key of ['first_name', 'last_name', 'email', 'city', 'state']) {
+  for (const key of [
+    'first_name',
+    'last_name',
+    'email',
+    'phone',
+    'city',
+    'state',
+    'street_address',
+    'zip_code',
+    'birth_year',
+  ]) {
     if (f[key] === undefined) continue;
     if (!isBoundedString(f[key], MAX_FIELD_CHARS)) return null;
     fields[key] = f[key].trim();
+  }
+  // Alternate contacts are matcher input only — bounded like aliases, never
+  // allowed to grow the transient payload without limit.
+  for (const key of ['alt_emails', 'alt_phones']) {
+    if (f[key] === undefined) continue;
+    if (!Array.isArray(f[key]) || f[key].length > MAX_ALT_CONTACTS) return null;
+    if (!f[key].every((a) => isBoundedString(a, MAX_FIELD_CHARS))) return null;
+    fields[key] = f[key].slice();
   }
   if (f.profile_url !== undefined) {
     if (!isProfileUrl(f.profile_url)) return null;

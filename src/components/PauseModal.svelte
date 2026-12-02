@@ -129,7 +129,7 @@
     error = null;
     assistedStatus = 'Running in a broker tab — complete each pause there, then Resume.';
     try {
-      const result = await runAssistedCheck(spec.id, mode, profile);
+      const result = await runAssistedCheck(spec.id, mode, profile, spec.required_fields);
       if (result.ok === false) {
         assistedStatus = null;
         error = `Assisted run failed (${result.error}) — finish this step manually below.`;

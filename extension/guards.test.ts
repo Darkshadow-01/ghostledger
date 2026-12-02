@@ -177,6 +177,48 @@ describe('guards: run request', () => {
       assert.equal(validateRun(msg as object, SPEC_KEYS), null, `${label} must be rejected`);
     }
   });
+
+  it('carries the disambiguation fields the vault can now unlock', () => {
+    const out = validateRun(
+      {
+        ...good,
+        fields: {
+          phone: '+1 206 555 0142',
+          street_address: '123 Analytical Engine Way',
+          zip_code: '98101',
+          birth_year: '1815',
+          alt_emails: ['ada.alt@example.test'],
+          alt_phones: ['+1 206 555 0199'],
+        },
+      },
+      SPEC_KEYS
+    );
+    assert.ok(out, 'a request with only the new fields must be valid');
+    assert.equal(out.fields.phone, '+1 206 555 0142');
+    assert.equal(out.fields.street_address, '123 Analytical Engine Way');
+    assert.equal(out.fields.zip_code, '98101');
+    assert.equal(out.fields.birth_year, '1815');
+    assert.deepEqual(out.fields.alt_emails, ['ada.alt@example.test']);
+    assert.deepEqual(out.fields.alt_phones, ['+1 206 555 0199']);
+  });
+
+  it('bounds the disambiguation fields like every other PII field', () => {
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ['oversized phone', { phone: '9'.repeat(201) }],
+      ['non-string zip', { zip_code: 98101 }],
+      ['too many alt emails', { alt_emails: Array(6).fill('a@b.test') }],
+      ['non-string alt phone', { alt_phones: [42] }],
+      ['oversized alt email', { alt_emails: ['a'.repeat(201)] }],
+      ['alt emails not an array', { alt_emails: 'a@b.test' }],
+    ];
+    for (const [label, fields] of cases) {
+      assert.equal(
+        validateRun({ ...good, fields: { ...good.fields, ...fields } }, SPEC_KEYS),
+        null,
+        `${label} must be rejected`
+      );
+    }
+  });
 });
 
 describe('guards: bridge response (SPA side)', () => {

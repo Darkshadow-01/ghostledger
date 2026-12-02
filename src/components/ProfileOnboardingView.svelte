@@ -27,7 +27,13 @@
   let lastName = $state('');
   let city = $state('');
   let stateCode = $state('');
+  let phone = $state('');
+  let streetAddress = $state('');
+  let zipCode = $state('');
+  let birthYear = $state('');
   let aliasesText = $state('');
+  let altEmailsText = $state('');
+  let altPhonesText = $state('');
   let hydrated = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
@@ -38,7 +44,13 @@
       lastName = existing.last_name ?? '';
       city = existing.city ?? '';
       stateCode = existing.state ?? '';
+      phone = existing.phone ?? '';
+      streetAddress = existing.street_address ?? '';
+      zipCode = existing.zip_code ?? '';
+      birthYear = existing.birth_year ?? '';
       aliasesText = (existing.aliases ?? []).join(', ');
+      altEmailsText = (existing.alt_emails ?? []).join(', ');
+      altPhonesText = (existing.alt_phones ?? []).join(', ');
       hydrated = true;
     }
   });
@@ -61,6 +73,22 @@
     return out;
   }
 
+  /** Comma-separated contacts → bounded, deduped list (matcher-only). */
+  function parseContacts(raw: string): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const part of raw.split(',')) {
+      const value = part.trim();
+      if (!value || value.length > 200) continue;
+      const key = value.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(value);
+      if (out.length >= 5) break;
+    }
+    return out;
+  }
+
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     if (!canSubmit || busy) return;
@@ -71,13 +99,15 @@
         first_name: firstName.trim(),
         last_name: lastName.trim(),
         email: session.email,
-        phone: '',
+        phone: phone.trim(),
         city: city.trim(),
         state: stateCode.trim(),
-        street_address: '',
-        zip_code: '',
-        birth_year: '',
+        street_address: streetAddress.trim(),
+        zip_code: zipCode.trim(),
+        birth_year: birthYear.trim(),
         aliases: parseAliases(aliasesText),
+        alt_emails: parseContacts(altEmailsText),
+        alt_phones: parseContacts(altPhonesText),
         broker_profile_urls: {},
         updated_at: Date.now(),
       });
@@ -259,6 +289,107 @@
                 placeholder="WA"
                 class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
               />
+            </div>
+          </div>
+
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                for="onboard-phone"
+                class="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Phone (optional)
+              </label>
+              <input
+                id="onboard-phone"
+                type="tel"
+                bind:value={phone}
+                placeholder="+1 206 555 0142"
+                class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </div>
+            <div>
+              <label
+                for="onboard-birth-year"
+                class="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Birth year (optional)
+              </label>
+              <input
+                id="onboard-birth-year"
+                type="number"
+                min="1900"
+                max="2020"
+                inputmode="numeric"
+                bind:value={birthYear}
+                placeholder="1985"
+                class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </div>
+            <div class="sm:col-span-2">
+              <label
+                for="onboard-street"
+                class="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Street address (optional)
+              </label>
+              <input
+                id="onboard-street"
+                type="text"
+                bind:value={streetAddress}
+                placeholder="123 Analytical Engine Way"
+                class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </div>
+            <div>
+              <label
+                for="onboard-zip"
+                class="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                ZIP code (optional)
+              </label>
+              <input
+                id="onboard-zip"
+                type="text"
+                inputmode="numeric"
+                bind:value={zipCode}
+                placeholder="98101"
+                class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </div>
+            <div>
+              <label
+                for="onboard-alt-emails"
+                class="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Other emails (optional)
+              </label>
+              <input
+                id="onboard-alt-emails"
+                type="text"
+                bind:value={altEmailsText}
+                placeholder="old@example.com, work@example.com"
+                class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </div>
+            <div class="sm:col-span-2">
+              <label
+                for="onboard-alt-phones"
+                class="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Other phone numbers (optional)
+              </label>
+              <input
+                id="onboard-alt-phones"
+                type="text"
+                bind:value={altPhonesText}
+                placeholder="+1 206 555 0199, +1 206 555 0177"
+                class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+              <p class="mt-1.5 text-xs text-[var(--text-muted)]">
+                Used only to recognise your listings. Stored only in your encrypted vault, never
+                filled into a broker form.
+              </p>
             </div>
           </div>
 

@@ -98,6 +98,12 @@
   let activePane = $state<SettingsPane>('data-profile');
   let city = $state('');
   let stateCode = $state('');
+  let phone = $state('');
+  let streetAddress = $state('');
+  let zipCode = $state('');
+  let birthYear = $state('');
+  let altEmailsText = $state('');
+  let altPhonesText = $state('');
   let aliases = $state<string[]>([]);
   let aliasInput = $state('');
   let locationHydrated = $state(false);
@@ -106,10 +112,32 @@
     if (existing && !locationHydrated) {
       city = existing.city ?? '';
       stateCode = existing.state ?? '';
+      phone = existing.phone ?? '';
+      streetAddress = existing.street_address ?? '';
+      zipCode = existing.zip_code ?? '';
+      birthYear = existing.birth_year ?? '';
+      altEmailsText = (existing.alt_emails ?? []).join(', ');
+      altPhonesText = (existing.alt_phones ?? []).join(', ');
       aliases = existing.aliases ?? [];
       locationHydrated = true;
     }
   });
+
+  /** Comma-separated contacts → bounded, deduped list (matcher-only). */
+  function parseContacts(raw: string): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const part of raw.split(',')) {
+      const value = part.trim();
+      if (!value || value.length > 200) continue;
+      const key = value.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(value);
+      if (out.length >= 5) break;
+    }
+    return out;
+  }
 
   const aliasInputValid = $derived(
     aliasInput.trim().length > 0 && aliasInput.trim().length <= 80 && aliases.length < 20
@@ -322,17 +350,19 @@
         first_name: firstName,
         last_name: lastName,
         email,
-        phone: '',
+        phone: phone.trim(),
         city: city.trim(),
         state: stateCode.trim(),
-        street_address: '',
-        zip_code: '',
-        birth_year: '',
+        street_address: streetAddress.trim(),
+        zip_code: zipCode.trim(),
+        birth_year: birthYear.trim(),
+        alt_emails: parseContacts(altEmailsText),
+        alt_phones: parseContacts(altPhonesText),
         aliases,
         broker_profile_urls: existing?.broker_profile_urls ?? {},
         updated_at: Date.now(),
       });
-      statusMessage = 'Location and previous names updated securely in local encrypted vault.';
+      statusMessage = 'Profile details updated securely in the local encrypted vault.';
     } catch (err) {
       error = err instanceof Error ? err.message : 'Unable to save location.';
     } finally {
@@ -747,7 +777,106 @@
                 class="mt-1.5 w-full min-h-[40px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
               />
             </div>
+            <div class="sm:col-span-2">
+              <label
+                for="prof-street"
+                class="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Street address
+              </label>
+              <input
+                id="prof-street"
+                type="text"
+                bind:value={streetAddress}
+                placeholder="123 Analytical Engine Way"
+                class="mt-1.5 w-full min-h-[40px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </div>
+            <div>
+              <label for="prof-zip" class="block text-xs font-medium text-[var(--text-secondary)]">
+                ZIP code
+              </label>
+              <input
+                id="prof-zip"
+                type="text"
+                inputmode="numeric"
+                bind:value={zipCode}
+                placeholder="98101"
+                class="mt-1.5 w-full min-h-[40px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </div>
+            <div>
+              <label
+                for="prof-birth-year"
+                class="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Birth year
+              </label>
+              <input
+                id="prof-birth-year"
+                type="number"
+                min="1900"
+                max="2020"
+                inputmode="numeric"
+                bind:value={birthYear}
+                placeholder="1985"
+                class="mt-1.5 w-full min-h-[40px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </div>
+            <div>
+              <label
+                for="prof-phone"
+                class="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Phone
+              </label>
+              <input
+                id="prof-phone"
+                type="tel"
+                bind:value={phone}
+                placeholder="+1 206 555 0142"
+                class="mt-1.5 w-full min-h-[40px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </div>
           </div>
+
+          <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                for="prof-alt-emails"
+                class="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Other emails
+              </label>
+              <input
+                id="prof-alt-emails"
+                type="text"
+                bind:value={altEmailsText}
+                placeholder="old@example.com, work@example.com"
+                class="mt-1.5 w-full min-h-[40px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </div>
+            <div>
+              <label
+                for="prof-alt-phones"
+                class="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Other phone numbers
+              </label>
+              <input
+                id="prof-alt-phones"
+                type="text"
+                bind:value={altPhonesText}
+                placeholder="+1 206 555 0199"
+                class="mt-1.5 w-full min-h-[40px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </div>
+          </div>
+          <p class="mt-3 text-xs text-[var(--text-muted)]">
+            Street, ZIP, birth year and the other contacts are used only to recognise your own
+            listings. They never leave the encrypted vault except into a broker form that asks for
+            them.
+          </p>
         </div>
 
         <div class="flex items-center justify-between gap-4">

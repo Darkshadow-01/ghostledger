@@ -84,6 +84,10 @@ export interface UserProfile extends ProfileFieldValues {
    * Vault-only: never sent to the server in plaintext (P0-2).
    */
   aliases?: string[];
+  /** Other addresses this person receives mail at (matcher-only; never filled). */
+  alt_emails?: string[];
+  /** Other numbers a listing may show (matcher-only; never filled). */
+  alt_phones?: string[];
   broker_profile_urls: Record<string, string>;
   updated_at: number;
 }

@@ -777,6 +777,22 @@ export async function rotateRecoveryKey(
   };
 }
 
+/** Trim, drop blanks, de-duplicate case-insensitively, cap the list. */
+function cleanList(values: string[] | undefined, cap = 5): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of values ?? []) {
+    const value = raw.trim();
+    if (!value) continue;
+    const key = value.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(value);
+    if (out.length >= cap) break;
+  }
+  return out;
+}
+
 export async function saveProfileInVault(
   session: UnlockedSession,
   profile: UserProfile
@@ -795,12 +811,14 @@ export async function saveProfileInVault(
     first_name: lockedFirstName,
     last_name: lockedLastName,
     email: lockedEmail,
-    phone: '',
+    phone: profile.phone.trim(),
     city: profile.city.trim(),
     state: profile.state.trim(),
-    street_address: '',
-    zip_code: '',
-    birth_year: '',
+    street_address: profile.street_address.trim(),
+    zip_code: profile.zip_code.trim(),
+    birth_year: profile.birth_year.trim(),
+    alt_emails: cleanList(profile.alt_emails ?? existing?.alt_emails),
+    alt_phones: cleanList(profile.alt_phones ?? existing?.alt_phones),
     aliases: profile.aliases ?? existing?.aliases ?? [],
     broker_profile_urls: existing?.broker_profile_urls ?? {},
     updated_at: now,

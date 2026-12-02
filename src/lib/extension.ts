@@ -13,7 +13,18 @@ import { validateBridgeResponse } from '@/extension/guards.js';
 export const EXTENSION_ID = 'cipchfieoicnnnigeibbdpppgjenlilo';
 
 export type AssistedProfileFields = Partial<
-  Record<'first_name' | 'last_name' | 'email' | 'city' | 'state', string>
+  Record<
+    | 'first_name'
+    | 'last_name'
+    | 'email'
+    | 'phone'
+    | 'city'
+    | 'state'
+    | 'street_address'
+    | 'zip_code'
+    | 'birth_year',
+    string
+  >
 >;
 
 export type AssistedRunResult =
@@ -78,14 +89,29 @@ export async function getSupportedBrokers(): Promise<string[] | null> {
 export async function runAssistedCheck(
   brokerId: string,
   mode: 'scan' | 'opt_out',
-  profile: AssistedProfileFields | null
+  profile: AssistedProfileFields | null,
+  /** The broker's own required fields: nothing else in the profile travels. */
+  requiredFields?: readonly string[]
 ): Promise<AssistedRunResult> {
   if (!getRuntime()) return { ok: false, error: 'extension_absent' };
 
-  // Only non-empty fields travel; the flow skips blanks (optional fields).
+  // Only non-empty fields the broker actually asks for travel; the flow skips
+  // blanks. Alternate contacts stay in the vault — they are matcher input only.
+  const wanted = requiredFields ? new Set(requiredFields) : null;
   const fields: Record<string, string> = {};
-  for (const key of ['first_name', 'last_name', 'email', 'city', 'state']) {
-    const value = profile?.[key as keyof AssistedProfileFields]?.trim();
+  for (const key of [
+    'first_name',
+    'last_name',
+    'email',
+    'phone',
+    'city',
+    'state',
+    'street_address',
+    'zip_code',
+    'birth_year',
+  ] as const) {
+    if (wanted && !wanted.has(key)) continue;
+    const value = profile?.[key]?.trim();
     if (value) fields[key] = value;
   }
 
