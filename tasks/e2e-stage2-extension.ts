@@ -261,6 +261,14 @@ async function main(): Promise<void> {
 
   const context = await launch(fixtures.port);
   try {
+    // The assisted UI is compiled out by default. Build it here so this suite
+    // cannot silently depend on an out-of-band build and time out later.
+    execFileSync('npm', ['run', 'build'], {
+      cwd: projectRoot,
+      env: { ...process.env, VITE_EXPERIMENTAL_EXTENSION: '1' },
+      stdio: 'ignore',
+    });
+
     const page = context.pages()[0] ?? (await context.newPage());
 
     // --- error collectors (asserted empty at the end) ---------------------------
@@ -478,11 +486,11 @@ async function main(): Promise<void> {
     const beforeCount = Number(/Ledger verified \((\d+)\)/.exec(await ledgerBtn.textContent() ?? '')?.[1] ?? '0');
     assert.ok(beforeCount >= 4, `signup+onboarding+scan+opt-out entries expected, got ${beforeCount}`);
     await ledgerBtn.click();
-    await page.locator('button:has-text("Re-verify SHA-256 chain")').waitFor();
-    await page.locator('button:has-text("Re-verify SHA-256 chain")').click();
+    await page.locator('button:has-text("Re-verify chain")').waitFor();
+    await page.locator('button:has-text("Re-verify chain")').click();
     const verified = page.getByText(/Intact: \d+ entries linked by SHA-256/);
     await verified.waitFor({ timeout: 10_000 });
-    const afterCount = Number(/across (\d+) entries/.exec(await verified.textContent() ?? '')?.[1] ?? '0');
+    const afterCount = Number(/Intact: (\d+) entries/.exec(await verified.textContent() ?? '')?.[1] ?? '0');
     assert.equal(afterCount, beforeCount, 're-verify must confirm every ledger entry');
 
     // --- 7. error budget ---------------------------------------------------------
