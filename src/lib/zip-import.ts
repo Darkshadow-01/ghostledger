@@ -24,7 +24,7 @@ import { validateCustomBrokerInput } from './custom-brokers';
 import { sha256Hex } from './crypto';
 // Circular with account-vault (it owns the restore orchestrator and imports this
 // reader); only hoisted function declarations cross the cycle, never at eval time.
-import { migrateAuditLogV5ToV6, verifyLedgerChain } from './account-vault';
+import { migrateAuditLogV5ToV6, verifyLedgerChain } from './ledger';
 
 export interface RestoredArchive {
   records: Record<string, BrokerRecord>;

@@ -189,7 +189,12 @@ export function exposedFileGuard(logEvent: SecurityLogFn, allowViteDevDeps = fal
       !/\.(db|db-wal|db-shm|sqlite|sqlite3|sql|bak|swp|log)$/i.test(pathOnly);
     // Allow Vite internal virtual endpoints such as /@vite/client or /@fs/... ONLY in non-hidden safe checks;
     // note /.well-known is not used, and /src/ is served by Vite dev middleware (no dotfiles inside /src).
-    if (decoded.includes('\0') || (!isViteDevDeps && EXPOSED_PATH_PATTERNS.some((rx) => rx.test(pathOnly)))) {
+    // RFC 9116: this one dotfile is public by design. Every other dotfile stays blocked.
+    const isPublicWellKnown = pathOnly === '/.well-known/security.txt';
+    if (
+      decoded.includes('\0') ||
+      (!isPublicWellKnown && !isViteDevDeps && EXPOSED_PATH_PATTERNS.some((rx) => rx.test(pathOnly)))
+    ) {
       logEvent({
         eventType: 'exposed_file_probe',
         severity: 'warning',
@@ -250,6 +255,10 @@ export function securityHeadersMiddleware(env: ServerEnvConfig) {
     const connectSrc = env.isProduction
       ? "connect-src 'self'"
       : "connect-src 'self' ws: wss:";
+    // Production refuses framing outright. Dev keeps same-origin so the app can be
+    // previewed inside tooling; no third-party origin is ever trusted (the vault key
+    // lives in page memory, so a hostile frame is a total compromise).
+    const frameAncestors = env.isProduction ? "frame-ancestors 'none'" : "frame-ancestors 'self'";
 
     res.setHeader(
       'Content-Security-Policy',
@@ -263,7 +272,10 @@ export function securityHeadersMiddleware(env: ServerEnvConfig) {
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
-        "frame-ancestors 'self' https://aistudio.google.com https://*.aistudio.google.com https://*.googleusercontent.com https://*.google.com",
+        "require-trusted-types-for 'script'",
+        // Svelte 5 creates its own policy at boot; the policy name is the allowlist.
+        'trusted-types ghostledger svelte-trusted-html',
+        frameAncestors,
       ].join('; ')
     );
 

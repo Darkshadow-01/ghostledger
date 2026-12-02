@@ -122,6 +122,15 @@ async function startServer(): Promise<void> {
   // 1. HTTPS enforcement & proxy protocol check
   app.use(httpsEnforcementMiddleware(env));
 
+  // RFC 9116: served explicitly because the dotfile guard and express.static both
+  // refuse hidden paths; this is the only one that is public by design.
+  app.get('/.well-known/security.txt', (_req: Request, res: Response) => {
+    const base = env.isProduction ? 'dist' : 'public';
+    res
+      .type('text/plain')
+      .sendFile(path.resolve(process.cwd(), base, '.well-known', 'security.txt'));
+  });
+
   // 2. Exposed-file & traversal blocker (.env, .git, .db, server files, tasks)
   app.use(exposedFileGuard(logEvent, !env.isProduction));
 
@@ -1236,7 +1245,7 @@ async function startServer(): Promise<void> {
     }
 
     const userId = req.authUser!.id;
-    store.deleteUserAccount(userId);
+    const deletionReceipt = store.deleteUserAccount(userId);
     logEvent({
       eventType: 'account_wiped',
       severity: 'info',
@@ -1249,7 +1258,9 @@ async function startServer(): Promise<void> {
       res.append('Set-Cookie', cleared);
     }
     const csrfToken = ensurePreCsrfCookie(req, res);
-    res.json({ ok: true, csrfToken });
+    // The receipt proves which deletion this response refers to without containing any
+    // personal data; the client shows it and can keep it after the account is gone.
+    res.json({ ok: true, csrfToken, deletionReceipt });
   }));
 
   // Security monitoring feed for authenticated user

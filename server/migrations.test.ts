@@ -43,6 +43,11 @@ function seedV1User(
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode = WAL');
   runMigrations(db, SCHEMA_MIGRATIONS.slice(0, 1));
+  // v1's CREATE no longer declares these columns (a fresh install never creates them);
+  // a database that was actually at v1 did, so recreate the historical shape here.
+  for (const column of ['first_name', 'last_name', 'city', 'state']) {
+    db.exec(`ALTER TABLE users ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
+  }
   db.prepare(
     `INSERT INTO users (
       id, email, password_hash, recovery_verifier_hash,

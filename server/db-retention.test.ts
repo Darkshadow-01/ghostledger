@@ -112,3 +112,49 @@ describe('security_events retention', () => {
     assert.equal(total, 7, 'under-budget rows of both classes must survive');
   });
 });
+
+describe('account erasure', () => {
+  it('never creates the retired plaintext identity columns', () => {
+    const file = path.join(dir, 'fresh-schema.db');
+    const db = createDatabase(file);
+    const columns = (db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>).map(
+      (row) => row.name
+    );
+    db.close();
+    for (const retired of ['first_name', 'last_name', 'city', 'state']) {
+      assert.ok(
+        !columns.includes(retired),
+        `fresh databases must not declare the retired plaintext column "${retired}"`
+      );
+    }
+  });
+
+  it('leaves no envelope bytes in the database, WAL or SHM after deletion', () => {
+    const file = path.join(dir, 'erase.db');
+    const store = new GhostLedgerStore(file);
+    const marker = `MARKER-${crypto.randomBytes(16).toString('hex')}`;
+    const envelope = JSON.stringify({ ciphertext_b64: marker });
+
+    const raw = createDatabase(file);
+    raw
+      .prepare(
+        `INSERT INTO users (id, email, password_hash, recovery_verifier_hash, account_envelope, vault_envelope, created_at, updated_at)
+         VALUES ('u-erase', 'erase@example.test', 'PH', 'RH', ?, ?, 0, 0)`
+      )
+      .run(envelope, envelope);
+    raw.close();
+
+    const receipt = store.deleteUserAccount('u-erase');
+    assert.match(receipt, /^[0-9a-f]{64}$/, 'deletion must return a sha256 receipt');
+
+    for (const suffix of ['', '-wal', '-shm']) {
+      const candidate = `${file}${suffix}`;
+      if (!fs.existsSync(candidate)) continue;
+      assert.equal(
+        fs.readFileSync(candidate).includes(Buffer.from(marker)),
+        false,
+        `deleted envelope survived in ${path.basename(candidate)}`
+      );
+    }
+  });
+});

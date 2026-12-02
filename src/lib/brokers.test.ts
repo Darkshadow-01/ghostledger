@@ -113,3 +113,23 @@ describe('broker families: data brokers vs self-service guides', () => {
     }
   });
 });
+
+describe('catalogue freshness', () => {
+  const STALE_AFTER_DAYS = 45;
+
+  it('no verified row claims a verification older than the freshness window', () => {
+    const cutoff = Date.now() - STALE_AFTER_DAYS * 24 * 60 * 60 * 1000;
+    const verified = BROKER_SPECS.filter((spec) => spec.spec_status === 'verified');
+    assert.ok(verified.length > 0, 'the verified set must not be empty');
+
+    for (const spec of verified) {
+      assert.ok(spec.last_verified, `${spec.id}: verified without a last_verified date`);
+      const checked = Date.parse(`${spec.last_verified}T00:00:00Z`);
+      assert.ok(Number.isFinite(checked), `${spec.id}: unparseable last_verified "${spec.last_verified}"`);
+      assert.ok(
+        checked >= cutoff,
+        `${spec.id}: last_verified ${spec.last_verified} is older than ${STALE_AFTER_DAYS} days — re-run npm run catalog:verify`
+      );
+    }
+  });
+});

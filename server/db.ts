@@ -144,10 +144,6 @@ export const SCHEMA_MIGRATIONS: SchemaMigration[] = [
       email TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
       recovery_verifier_hash TEXT NOT NULL,
-      first_name TEXT NOT NULL DEFAULT '',
-      last_name TEXT NOT NULL DEFAULT '',
-      city TEXT NOT NULL DEFAULT '',
-      state TEXT NOT NULL DEFAULT '',
       account_envelope TEXT NOT NULL,
       vault_envelope TEXT NOT NULL,
       created_at INTEGER NOT NULL,
@@ -540,8 +536,34 @@ export class GhostLedgerStore {
       .run(verifierHash, params.accountEnvelope, params.vaultEnvelope, now, params.userId);
   }
 
-  deleteUserAccount(userId: string): void {
+  /**
+   * Deletes the account and then compacts the file so no deleted envelope survives in a
+   * freed page or a WAL frame. `secure_delete` is already on (see createDatabase), so this
+   * only has to flush the WAL and rewrite the file. Returns a receipt the user can keep:
+   * a digest of the identifiers that were destroyed, carrying no personal data itself.
+   */
+  deleteUserAccount(userId: string): string {
+    const row = this.db
+      .prepare('SELECT account_envelope, vault_envelope FROM users WHERE id = ?')
+      .get(userId) as { account_envelope: string; vault_envelope: string } | undefined;
+
     this.db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+
+    // Deletion has already committed; a compaction failure must be visible but must not
+    // turn a successful deletion into an error response.
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      this.db.exec('VACUUM');
+    } catch (error) {
+      console.error('[GhostLedger] post-delete compaction failed:', (error as Error).message);
+    }
+
+    return crypto
+      .createHash('sha256')
+      .update(
+        [userId, String(Date.now()), row?.account_envelope ?? '', row?.vault_envelope ?? ''].join('|')
+      )
+      .digest('hex');
   }
 
   /**

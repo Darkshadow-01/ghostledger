@@ -33,6 +33,11 @@ export interface BrokerSpec {
   name: string;
   category: BrokerCategory;
   spec_status: SpecVerificationStatus;
+  /**
+   * Date (YYYY-MM-DD) the opt-out URL was last confirmed reachable. `null` means never
+   * confirmed; a `verified` row without a recent date fails the catalogue gate.
+   */
+  last_verified?: string | null;
   region: string;
   url_base: string;
   search_url: string;
