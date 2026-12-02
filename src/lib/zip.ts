@@ -157,7 +157,9 @@ export function exportVaultZipBundle(vault: VaultData, account: AccountRecord): 
         ? 'png'
         : ev.mime_type.includes('jpeg') || ev.mime_type.includes('jpg')
           ? 'jpg'
-          : 'bin';
+          : ev.mime_type.includes('text/plain')
+            ? 'txt'
+            : 'bin';
       const archivePath = `evidence/${ev.id}.${ext}`;
       evidenceMeta.push({
         id: ev.id,

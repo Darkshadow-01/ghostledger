@@ -54,6 +54,7 @@ import {
 } from './ledger';
 import { sanitizeEvidenceDataUrl, sanitizeHttpsUrl } from './sanitize';
 import { assertValidTransition, nextRecheckAt } from './state-machine';
+import { evidenceSource } from './evidence-source';
 import { parseRestoreArchive } from './zip-import';
 
 const LEGACY_STORAGE_KEYS = ['ghostledger.account.v1', 'ghostledger.vault.v1'];
@@ -793,6 +794,8 @@ export async function mutateBrokerState(
       note: string;
       taken_at?: number;
     };
+    /** Result of the automated scan that produced this mutation, when there was one. */
+    probe?: { record_present: boolean };
     auditAction?: AuditAction;
     auditSummary: string;
     now?: number;
@@ -834,6 +837,7 @@ export async function mutateBrokerState(
       broker_id: params.brokerId,
       kind: params.evidence.kind,
       origin: params.evidence.origin,
+      source: evidenceSource({ origin: params.evidence.origin, kind: params.evidence.kind }),
       file_name: params.evidence.file_name,
       mime_type: params.evidence.mime_type,
       data_url: safeDataUrl,
@@ -883,6 +887,9 @@ export async function mutateBrokerState(
     recheck_due: recheckDue,
     last_checked_at: now,
     updated_at: now,
+    last_probe: params.probe
+      ? { at: now, record_present: params.probe.record_present }
+      : existing.last_probe,
     evidence: newEvidenceItem ? [...existing.evidence, newEvidenceItem] : existing.evidence,
   };
 

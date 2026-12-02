@@ -67,6 +67,9 @@ const JPG_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgo=';
 const JPG_BYTES = new TextEncoder().encode('jpeg-fixture-bytes!');
 const JPG_DATA_URL = `data:image/jpeg;base64,${Buffer.from(JPG_BYTES).toString('base64')}`;
+const TXT_ID = '99999999-8888-7777-6666-555555555555';
+const TXT_BYTES = new TextEncoder().encode('We have removed your record.');
+const TXT_DATA_URL = `data:text/plain;base64,${Buffer.from(TXT_BYTES).toString('base64')}`;
 
 /** Independent re-statement of the v6 audit pre-image (mirrors ledger-chain.test.ts). */
 async function fixtureHash(entry: Omit<AuditEntry, 'entry_hash'>): Promise<string> {
@@ -138,6 +141,18 @@ async function fixtureVault(opts: { corruptEvidenceSha?: boolean } = {}): Promis
     taken_at: T0 + 1000,
     note: 'post-submit capture',
   };
+  const evidenceTxt: EvidenceItem = {
+    id: TXT_ID,
+    broker_id: 'broker-alpha',
+    kind: 'broker_reply',
+    origin: 'self_attested_receipt',
+    file_name: 'reply.txt',
+    mime_type: 'text/plain',
+    data_url: TXT_DATA_URL,
+    sha256: await dataUrlSha256Hex(TXT_DATA_URL),
+    taken_at: T0 + 3000,
+    note: 'pasted broker reply',
+  };
   const evidenceJpg: EvidenceItem = {
     id: JPG_ID,
     broker_id: 'broker-alpha',
@@ -164,7 +179,7 @@ async function fixtureVault(opts: { corruptEvidenceSha?: boolean } = {}): Promis
         recheck_due: T0 + 604_800_000,
         last_checked_at: T0 + 86_400_000,
         updated_at: T0 + 86_400_000,
-        evidence: [evidencePng, evidenceJpg],
+        evidence: [evidencePng, evidenceJpg, evidenceTxt],
       },
       'broker-beta': {
         broker_id: 'broker-beta',
@@ -398,7 +413,7 @@ describe('parseRestoreArchive: export → parse round-trip', () => {
     const restored = await parseRestoreArchive(legacy, { accountEmail: account.email });
     const alpha = restored.records['broker-alpha'];
     assert.ok(alpha, 'broker-alpha restored');
-    assert.equal(alpha.evidence.length, 2);
+    assert.equal(alpha.evidence.length, 3);
     const png = alpha.evidence.find((e) => e.id === PNG_ID)!;
     assert.equal(png.file_name, `${PNG_ID}.png`, 'file_name falls back to the archive filename');
     assert.equal(png.mime_type, 'image/png', 'mime falls back from the extension');
@@ -770,7 +785,7 @@ describe('restoreVaultFromZip', () => {
       },
       'the synced envelope carries evidence references, not bytes'
     );
-    assert.equal(blobPuts.length, 2, 'both artifacts travel as encrypted blobs');
+    assert.equal(blobPuts.length, 3, 'all artifacts travel as encrypted blobs');
     assert.equal(nextRecheckAt(restored.vault.records), T0 + 86_400_000, 'fixture expectation sanity');
   });
 

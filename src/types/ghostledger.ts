@@ -12,7 +12,8 @@ export type EvidenceKind =
   | 'scan_not_found'
   | 'after_submit'
   | 'recheck'
-  | 'abort_note';
+  | 'abort_note'
+  | 'broker_reply';
 
 export type FlowType = 'web_form' | 'email_verify' | 'captcha_gate' | 'profile_url';
 
@@ -114,6 +115,11 @@ export interface EvidenceItem {
   broker_id: string;
   kind: EvidenceKind;
   origin: EvidenceOrigin;
+  /**
+   * Strength of the observation. Absent on older vaults and always means
+   * `user_attested`: only an automated probe may claim `probe_verified`.
+   */
+  source?: 'user_attested' | 'probe_verified';
   file_name: string;
   mime_type: string;
   data_url: string;
@@ -131,6 +137,12 @@ export interface BrokerRecord {
   recheck_due: number | null;
   last_checked_at: number | null;
   updated_at: number;
+  /**
+   * Latest automated scan result. `record_present: true` is independent evidence
+   * that the listing still exists, so it blocks `confirmed_removed` even when the
+   * user uploads a screenshot claiming otherwise.
+   */
+  last_probe?: { at: number; record_present: boolean };
   evidence: EvidenceItem[];
 }
 
@@ -144,6 +156,7 @@ export type AuditAction =
   | 'password_changed'
   | 'exposure_updated'
   | 'exposure_suppressed'
+  | 'broker_reply_attached'
   | 'custom_broker_added'
   | 'custom_broker_updated'
   | 'custom_broker_deleted'

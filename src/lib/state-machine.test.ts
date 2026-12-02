@@ -4,6 +4,7 @@ import type { BrokerRecord, EvidenceItem, RecordState } from '../types/ghostledg
 import {
   InvalidTransitionError,
   MissingConfirmationEvidenceError,
+  ProbeRecordPresentError,
   assertValidTransition,
   canTransition,
   isRecheckDue,
@@ -119,6 +120,45 @@ describe('confirmed_removed evidence gate', () => {
     const accepted = validateConfirmationEvidence(record(), [evidence({ kind: 'recheck' }), candidate]);
     assert.equal(accepted, candidate, 'the newest valid after_submit capture wins');
     assert.equal(validateConfirmationEvidence(record(), []), null);
+  });
+});
+
+describe('independent probe gate', () => {
+  it('blocks confirmed_removed when a post-submission probe still sees the record', () => {
+    const rec = record({
+      evidence: [evidence()],
+      last_probe: { at: SUBMITTED_AT + 1_000, record_present: true },
+    });
+    assert.throws(
+      () => assertValidTransition(rec, 'confirmed_removed'),
+      ProbeRecordPresentError,
+      'an uploaded screenshot cannot override the probe'
+    );
+    // A fresh candidate screenshot does not help either.
+    assert.throws(
+      () => assertValidTransition(rec, 'confirmed_removed', evidence({ taken_at: SUBMITTED_AT + 5_000 })),
+      ProbeRecordPresentError
+    );
+  });
+
+  it('ignores a probe taken before the submission it would contradict', () => {
+    const rec = record({
+      evidence: [evidence()],
+      last_probe: { at: SUBMITTED_AT - 1, record_present: true },
+    });
+    assertValidTransition(rec, 'confirmed_removed');
+  });
+
+  it('allows confirmation when the latest probe reports absence', () => {
+    const rec = record({
+      evidence: [evidence()],
+      last_probe: { at: SUBMITTED_AT + 1_000, record_present: false },
+    });
+    assertValidTransition(rec, 'confirmed_removed');
+  });
+
+  it('does not block when no probe has ever run', () => {
+    assertValidTransition(record({ evidence: [evidence()] }), 'confirmed_removed');
   });
 });
 

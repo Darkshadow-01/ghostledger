@@ -24,9 +24,11 @@
   import { CATEGORY_LABELS, FAMILY_LABELS, familyOf } from '../lib/brokers';
   import { runBatchPreFlight, type BatchPreflightSummary } from '../lib/preflight';
   import { isRecheckDue } from '../lib/state-machine';
+  import { caseMarks } from '../lib/case-marks';
   import { computeRiskScore, RISK_BANDS, RISK_FORMULA, RISK_HONESTY_NOTE } from '../lib/risk-score';
   import { buildSweepQueue } from '../lib/sweep-queue';
   import StatusIndicator from './StatusIndicator.svelte';
+  import CaseMarks from './CaseMarks.svelte';
 
   export type DashboardFilter = 'all' | 'due' | 'action' | 'inflight' | 'confirmed';
   export type CategoryFilter = 'all' | BrokerCategory;
@@ -826,8 +828,11 @@
                     <span class="mx-1.5 text-[var(--text-muted)]">·</span>
                     <span class="text-[var(--text-secondary)]">{flowLabel(spec)}</span>
                   </td>
-                  <td class="px-4 py-3 text-right font-mono-tabular text-xs text-[var(--text-secondary)]">
-                    {rec.evidence.length}
+                  <td class="px-4 py-3 text-right">
+                    <CaseMarks marks={caseMarks(rec)} />
+                    <div class="mt-1 font-mono-tabular text-xs text-[var(--text-secondary)]">
+                      {rec.evidence.length} file{rec.evidence.length === 1 ? '' : 's'}
+                    </div>
                   </td>
                   <td class="px-4 py-3 text-right">
                     <div class="inline-flex items-center justify-end gap-2">
@@ -887,6 +892,9 @@
                         : 'Pending Inspection'} · {flowLabel(spec)} ·
                     {rec.evidence.length} proof
                   </p>
+                  <div class="mt-1.5">
+                    <CaseMarks marks={caseMarks(rec)} />
+                  </div>
                 </div>
                 <button
                   type="button"

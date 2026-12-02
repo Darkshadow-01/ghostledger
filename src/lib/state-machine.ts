@@ -16,6 +16,17 @@ export class InvalidTransitionError extends Error {
   }
 }
 
+export class ProbeRecordPresentError extends Error {
+  readonly code = 'PROBE_RECORD_PRESENT';
+  constructor(at: number) {
+    super(
+      `Cannot mark confirmed_removed: an automated probe at ${new Date(at).toISOString()} still found the record. ` +
+        'A screenshot cannot override an independent observation.'
+    );
+    this.name = 'ProbeRecordPresentError';
+  }
+}
+
 const ALLOWED_TRANSITIONS: Record<RecordState, RecordState[]> = {
   not_scanned: ['not_found', 'found'],
   not_found: ['found'],
@@ -64,6 +75,17 @@ export function assertValidTransition(
   }
 
   if (targetState === 'confirmed_removed') {
+    // An independent probe outranks any upload: if it saw the record after the
+    // request was submitted, the removal claim is false until a later probe says
+    // otherwise. A probe from before submission is stale and does not block.
+    const probe = record.last_probe;
+    if (
+      probe?.record_present &&
+      (record.submitted_at === null || probe.at >= record.submitted_at)
+    ) {
+      throw new ProbeRecordPresentError(probe.at);
+    }
+
     const pool = candidateEvidence ? [...record.evidence, candidateEvidence] : record.evidence;
     const valid = validateConfirmationEvidence(record, pool);
     if (!valid) {

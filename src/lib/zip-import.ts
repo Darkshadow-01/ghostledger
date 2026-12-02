@@ -43,7 +43,7 @@ const MAX_TOTAL_BYTES = 3_000_000;
 
 const ALLOWED_DOCS = new Set(['manifest.json', 'ledger.json', 'profile.json']);
 const REQUIRED_DOCS = ['manifest.json', 'ledger.json', 'profile.json'];
-const EVIDENCE_NAME_RE = /^evidence\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(png|jpg|bin)$/;
+const EVIDENCE_NAME_RE = /^evidence\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(png|jpg|txt|bin)$/;
 
 const RECORD_STATES: readonly RecordState[] = [
   'not_scanned',
@@ -60,6 +60,7 @@ const EVIDENCE_KINDS: readonly EvidenceKind[] = [
   'after_submit',
   'recheck',
   'abort_note',
+  'broker_reply',
 ];
 const HEX64_RE = /^[0-9a-f]{64}$/;
 
@@ -105,6 +106,7 @@ function bytesToBase64(bytes: Uint8Array): string {
 function mimeFromExt(ext: string): string {
   if (ext === 'png') return 'image/png';
   if (ext === 'jpg') return 'image/jpeg';
+  if (ext === 'txt') return 'text/plain';
   return 'application/octet-stream';
 }
 
@@ -377,6 +379,8 @@ export async function parseRestoreArchive(
       broker_id: brokerId,
       kind: m.kind as EvidenceKind,
       origin,
+      // `source` is deliberately not restored: an archive is user-supplied and
+      // must never claim an independent probe. Absent means user_attested.
       file_name,
       mime_type,
       data_url: `data:${mime_type};base64,${bytesToBase64(data)}`,

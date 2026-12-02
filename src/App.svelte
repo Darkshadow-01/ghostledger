@@ -426,6 +426,8 @@
       brokerId: pauseState.brokerId,
       targetState,
       profileUrl,
+      // The scan itself is the probe; a later `confirmed_removed` must respect it.
+      probe: { record_present: found },
       evidence: {
         kind: found ? 'scan_found' : isConfirmedRecheck ? 'recheck' : 'scan_not_found',
         origin: evidence.origin,
@@ -521,6 +523,32 @@
       },
       auditAction: 'recheck',
       auditSummary: `Attached post-submission SHA-256 verification proof for ${spec?.name ?? selectedBrokerId}`,
+    });
+    session = updated;
+  }
+
+  async function handleAttachBrokerReply(payload: {
+    fileName: string;
+    mimeType: string;
+    dataUrl: string;
+    note: string;
+  }) {
+    if (!session) return;
+    const spec = getSpec(selectedBrokerId);
+    const updated = await mutateBrokerState(session, {
+      brokerId: selectedBrokerId,
+      targetState: null,
+      evidence: {
+        kind: 'broker_reply',
+        // The reply was pasted by the user; it is never an independent probe.
+        origin: 'self_attested_receipt',
+        file_name: payload.fileName,
+        mime_type: payload.mimeType,
+        data_url: payload.dataUrl,
+        note: payload.note,
+      },
+      auditAction: 'broker_reply_attached',
+      auditSummary: `Attached broker reply for ${spec?.name ?? selectedBrokerId}`,
     });
     session = updated;
   }
@@ -669,6 +697,7 @@
           }}
           onLaunchFlow={(mode) => handleLaunchFlow(selectedSpec.id, mode)}
           onConfirmRemoved={handleConfirmRemoved}
+          onAttachBrokerReply={handleAttachBrokerReply}
           onAttachAfterSubmitProof={handleAttachAfterSubmitProof}
           onSimulateOverdueForPreview={handleSimulateOverdue}
           onUpdateCustomBroker={handleUpdateCustomBroker}
