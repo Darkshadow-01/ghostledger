@@ -236,6 +236,16 @@
   let replyError = $state<string | null>(null);
   let replyAttached = $state(false);
 
+  /** A pasted reply is stored as base64 text, not an image. */
+  function decodeTextEvidence(dataUrl: string): string {
+    try {
+      const binary = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
+      return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
+    } catch {
+      return '';
+    }
+  }
+
   function textToDataUrl(text: string): string {
     const bytes = new TextEncoder().encode(text);
     let binary = '';
@@ -684,7 +694,10 @@
             in:fly={{ y: 8, duration: 160, delay: (evidenceSplit.pairs.length + idx) * 30 }}
             class="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3"
           >
-            {#if safeSrc}
+            {#if safeSrc && item.mime_type.startsWith('text/')}
+              <pre
+                class="max-h-36 overflow-auto whitespace-pre-wrap rounded bg-black/20 p-2 text-[11px] text-[var(--text-secondary)]">{decodeTextEvidence(item.data_url)}</pre>
+            {:else if safeSrc}
               <button
                 type="button"
                 onclick={() => (lightbox = { src: safeSrc, alt: `${spec.name} ${item.kind} evidence` })}
