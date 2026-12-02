@@ -292,8 +292,8 @@ describe('migration v4: recheck-digest-alerts', () => {
     seedV1User(p, { first: '', last: '', city: '', state: '' });
 
     const db = createDatabase(p);
-    assert.equal(userVersion(db), LATEST_SCHEMA_VERSION, 'v4 must be stamped');
-    assert.equal(LATEST_SCHEMA_VERSION, 4, 'recheck-digest-alerts is schema v4');
+    assert.equal(userVersion(db), LATEST_SCHEMA_VERSION, 'latest version must be stamped');
+    assert.ok(LATEST_SCHEMA_VERSION >= 4, 'recheck-digest-alerts is schema v4');
 
     const cols = columnNames(db);
     for (const c of ['recheck_alerts_enabled', 'next_recheck_at', 'last_digest_sent_at']) {

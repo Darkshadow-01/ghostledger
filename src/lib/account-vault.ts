@@ -43,6 +43,7 @@ import {
   unwrapMasterKey,
   wrapMasterKey,
 } from './crypto';
+import { hydrateEvidenceBlobs, stripEvidenceBlobs } from './evidence-blobs';
 import { normalizeEvidenceOrigins } from './evidence-helper';
 import { sanitizeEvidenceDataUrl, sanitizeHttpsUrl } from './sanitize';
 import { assertValidTransition, nextRecheckAt } from './state-machine';
@@ -266,7 +267,12 @@ async function appendAuditEntry(
 }
 
 async function serializeVaultEnvelope(vaultKey: CryptoKey, vault: VaultData): Promise<string> {
-  const { ivB64, ciphertextB64 } = await encryptVaultJson(vaultKey, vault);
+  // Evidence bytes leave the envelope here and travel as encrypted blobs; every read path
+  // re-attaches them, so callers only ever see inline data_urls.
+  const { ivB64, ciphertextB64 } = await encryptVaultJson(
+    vaultKey,
+    await stripEvidenceBlobs(vaultKey, vault)
+  );
   const envelope: EncryptedVaultEnvelope = {
     schema_version: 5,
     iv_b64: ivB64,
@@ -277,10 +283,9 @@ async function serializeVaultEnvelope(vaultKey: CryptoKey, vault: VaultData): Pr
 
 async function deserializeVaultEnvelope(vaultKey: CryptoKey, rawEnvelope: string): Promise<VaultData> {
   const envelope = JSON.parse(rawEnvelope) as EncryptedVaultEnvelope;
-  const decrypted = await decryptVaultJson<VaultData>(
+  const decrypted = await hydrateEvidenceBlobs(
     vaultKey,
-    envelope.iv_b64,
-    envelope.ciphertext_b64
+    await decryptVaultJson<VaultData>(vaultKey, envelope.iv_b64, envelope.ciphertext_b64)
   );
   const withBrokers = ensureAllBrokersPresent(decrypted);
   return migrateVaultToCurrent(

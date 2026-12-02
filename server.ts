@@ -1066,6 +1066,59 @@ async function startServer(): Promise<void> {
     res.json({ recheckAlertsEnabled: Boolean(req.authUser!.recheck_alerts_enabled) });
   });
 
+  // --- content-addressed encrypted evidence blobs -------------------------------------
+  // The vault envelope is capped at 6 MB, so screenshots travel separately: same AES-GCM
+  // vault key, addressed by the plaintext SHA-256 the vault already stores. The server
+  // holds ciphertext and a digest — never a filename, a broker id or an image.
+  const MAX_BLOB_CIPHERTEXT_CHARS = 6_000_000;
+  const BLOB_SHA_RE = /^[a-f0-9]{64}$/;
+  const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+  app.put('/api/evidence-blob/:sha256', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const sha = req.params.sha256;
+    if (!BLOB_SHA_RE.test(sha)) {
+      res.status(400).json({ error: 'Blob id must be a lowercase SHA-256 hex digest.' });
+      return;
+    }
+    const body = req.body as Record<string, unknown>;
+    const ivB64 = typeof body.ivB64 === 'string' ? body.ivB64 : '';
+    const ciphertextB64 = typeof body.ciphertextB64 === 'string' ? body.ciphertextB64 : '';
+    if (!ivB64 || ivB64.length > 64 || !B64_RE.test(ivB64)) {
+      res.status(400).json({ error: 'Valid blob IV is required.' });
+      return;
+    }
+    if (!ciphertextB64 || !B64_RE.test(ciphertextB64)) {
+      res.status(400).json({ error: 'Valid encrypted blob is required.' });
+      return;
+    }
+    if (ciphertextB64.length > MAX_BLOB_CIPHERTEXT_CHARS) {
+      res.status(413).json({ error: 'Encrypted blob exceeds the per-blob size limit.' });
+      return;
+    }
+    store.putEvidenceBlob({
+      userId: req.authUser!.id,
+      blobSha256: sha,
+      ivB64,
+      ciphertextB64,
+    });
+    res.json({ ok: true });
+  });
+
+  app.get('/api/evidence-blob/:sha256', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const sha = req.params.sha256;
+    if (!BLOB_SHA_RE.test(sha)) {
+      res.status(400).json({ error: 'Blob id must be a lowercase SHA-256 hex digest.' });
+      return;
+    }
+    const blob = store.getEvidenceBlob({ userId: req.authUser!.id, blobSha256: sha });
+    // 404, not 403: another account's blob must not even confirm that it exists.
+    if (!blob) {
+      res.status(404).json({ error: 'Blob not found.' });
+      return;
+    }
+    res.json({ ivB64: blob.iv_b64, ciphertextB64: blob.ciphertext_b64 });
+  });
+
   // Authenticated password rotation
   app.post('/api/auth/change-password', authRateLimiter, requireAuth, asyncRoute(async (req: AuthenticatedRequest, res: Response) => {
     const body = req.body as Record<string, unknown>;

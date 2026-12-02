@@ -227,6 +227,34 @@ export async function getRecheckAlertsOnServer(): Promise<{ recheckAlertsEnabled
   return apiRequest('/api/recheck-alerts', { method: 'GET' });
 }
 
+/**
+ * Content-addressed encrypted evidence. The id is the plaintext SHA-256, so a retry is
+ * idempotent and the server can never address a blob it was not handed by this account.
+ */
+export async function putEvidenceBlobOnServer(params: {
+  sha256: string;
+  ivB64: string;
+  ciphertextB64: string;
+}): Promise<void> {
+  await apiRequest(`/api/evidence-blob/${params.sha256}`, {
+    method: 'PUT',
+    body: { ivB64: params.ivB64, ciphertextB64: params.ciphertextB64 },
+  });
+}
+
+/** Null on 404 (or offline): the vault keeps the reference and the gallery shows no preview. */
+export async function getEvidenceBlobFromServer(
+  sha256: string
+): Promise<{ ivB64: string; ciphertextB64: string } | null> {
+  try {
+    return await apiRequest<{ ivB64: string; ciphertextB64: string }>(
+      `/api/evidence-blob/${sha256}`
+    );
+  } catch {
+    return null;
+  }
+}
+
 export async function changePasswordOnServer(params: {
   currentPassword: string;
   newPassword: string;

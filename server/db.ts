@@ -296,6 +296,24 @@ export const SCHEMA_MIGRATIONS: SchemaMigration[] = [
   `);
     },
   },
+  {
+    version: 5,
+    name: 'evidence-blobs',
+    up(db) {
+      // Content-addressed, client-encrypted evidence: ciphertext only, keyed by the
+      // plaintext SHA-256 the vault already records. No filenames, no broker ids, no PII.
+      db.exec(`
+    CREATE TABLE IF NOT EXISTS evidence_blobs (
+      user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      blob_sha256    TEXT NOT NULL,
+      iv_b64         TEXT NOT NULL,
+      ciphertext_b64 TEXT NOT NULL,
+      created_at     INTEGER NOT NULL,
+      PRIMARY KEY (user_id, blob_sha256)
+    );
+  `);
+    },
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION =
@@ -524,6 +542,40 @@ export class GhostLedgerStore {
 
   deleteUserAccount(userId: string): void {
     this.db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+  }
+
+  /**
+   * Content-addressed evidence upload. Idempotent by design: the same ciphertext for the
+   * same user+sha is already there, so a retried sync is a no-op rather than a duplicate.
+   */
+  putEvidenceBlob(params: {
+    userId: string;
+    blobSha256: string;
+    ivB64: string;
+    ciphertextB64: string;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO evidence_blobs (user_id, blob_sha256, iv_b64, ciphertext_b64, created_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, blob_sha256) DO NOTHING`
+      )
+      .run(params.userId, params.blobSha256, params.ivB64, params.ciphertextB64, Date.now());
+  }
+
+  /** Scoped to the owner: another account's blob simply does not exist for this caller. */
+  getEvidenceBlob(params: {
+    userId: string;
+    blobSha256: string;
+  }): { iv_b64: string; ciphertext_b64: string } | undefined {
+    return this.db
+      .prepare(
+        `SELECT iv_b64, ciphertext_b64 FROM evidence_blobs
+         WHERE user_id = ? AND blob_sha256 = ?`
+      )
+      .get(params.userId, params.blobSha256) as
+      | { iv_b64: string; ciphertext_b64: string }
+      | undefined;
   }
 
   createSession(params: {

@@ -16,6 +16,7 @@ import type {
   VaultData,
 } from '../types/ghostledger';
 import { buildStoreZip, exportVaultZipBundle, type ZipEntryInput } from './zip';
+import { decryptGlvault, exportVaultGlvault } from './glvault';
 import { parseRestoreArchive } from './zip-import';
 import { restoreVaultFromZip, verifyLedgerChain, type UnlockedSession } from './account-vault';
 import {
@@ -673,13 +674,19 @@ describe('parseRestoreArchive: payload integrity', () => {
 
 const realFetch = globalThis.fetch;
 let syncBodies: Array<Record<string, unknown>>;
+let blobPuts: string[];
 
 beforeEach(() => {
   setCsrfToken('test-csrf-token');
   syncBodies = [];
-  globalThis.fetch = (async (_input: unknown, init: RequestInit = {}) => {
-    if (init.body) {
+  blobPuts = [];
+  globalThis.fetch = (async (input: unknown, init: RequestInit = {}) => {
+    // Blob uploads are part of a restore, but the sync assertions below are about /api/vault.
+    if (init.body && String(input).endsWith('/api/vault')) {
       syncBodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    }
+    if (init.method === 'PUT' && String(input).includes('/api/evidence-blob/')) {
+      blobPuts.push(String(input).split('/').pop()!);
     }
     return new Response(JSON.stringify({ ok: true, csrfToken: 'test-csrf-token' }), {
       status: 200,
@@ -750,7 +757,20 @@ describe('restoreVaultFromZip', () => {
     assert.equal(body.nextRecheckAt, T0 + 86_400_000, 'bare integer timestamp rides the sync');
     const env = JSON.parse(String(body.vaultEnvelope)) as { iv_b64: string; ciphertext_b64: string };
     const decrypted = await decryptVaultJson<VaultData>(session.vaultKey, env.iv_b64, env.ciphertext_b64);
-    assert.deepEqual(decrypted, restored.vault, 'the synced envelope decrypts to the restored vault');
+    assert.deepEqual(
+      decrypted,
+      {
+        ...restored.vault,
+        records: Object.fromEntries(
+          Object.entries(restored.vault.records).map(([id, rec]) => [
+            id,
+            { ...rec, evidence: rec.evidence.map((ev) => ({ ...ev, data_url: '' })) },
+          ])
+        ),
+      },
+      'the synced envelope carries evidence references, not bytes'
+    );
+    assert.equal(blobPuts.length, 2, 'both artifacts travel as encrypted blobs');
     assert.equal(nextRecheckAt(restored.vault.records), T0 + 86_400_000, 'fixture expectation sanity');
   });
 
@@ -776,5 +796,79 @@ describe('restoreVaultFromZip', () => {
     );
     assert.equal(syncBodies.length, 0, 'nothing crossed the wire');
     assert.equal(session.vault, activeVault, 'the active vault is untouched');
+  });
+});
+
+// --- .glvault: passphrase-encrypted backup container -----------------------------------------
+
+describe('.glvault container', () => {
+  const PASSPHRASE = 'correct-horse-battery-staple';
+
+  it('seals a ZIP bundle and leaks none of its contents in the clear', async () => {
+    const sealed = await exportVaultGlvault(await fixtureVault(), account, PASSPHRASE);
+    const text = Buffer.from(sealed).toString('utf8');
+    assert.ok(!text.includes('manifest.json'), 'no ZIP entry names in the clear');
+    assert.ok(!text.includes(account.email), 'no account email in the clear');
+    assert.ok(!text.includes('iVBORw0KGgo'), 'no evidence base64 in the clear');
+
+    const zip = await decryptGlvault(sealed, PASSPHRASE);
+    assert.deepEqual(
+      Array.from(zip.subarray(0, 4)),
+      [0x50, 0x4b, 0x03, 0x04],
+      'decrypted bytes must be a ZIP archive'
+    );
+  });
+
+  it('feeds the restore pipeline end to end', async () => {
+    const archived = await fixtureVault();
+    const sealed = await exportVaultGlvault(archived, account, PASSPHRASE);
+    const { session } = await makeSession();
+
+    const restored = await restoreVaultFromZip(session, await decryptGlvault(sealed, PASSPHRASE), {
+      password: PASSWORD,
+      confirmationText: 'RESTORE',
+    });
+    assert.deepEqual(restored.vault.records, archived.records);
+  });
+
+  it('rejects a wrong passphrase', async () => {
+    const sealed = await exportVaultGlvault(await fixtureVault(), account, PASSPHRASE);
+    await assert.rejects(() => decryptGlvault(sealed, 'not-the-passphrase'), /Wrong backup passphrase/);
+  });
+
+  it('rejects tampered ciphertext', async () => {
+    const sealed = await exportVaultGlvault(await fixtureVault(), account, PASSPHRASE);
+    const doc = JSON.parse(Buffer.from(sealed).toString('utf8')) as { ciphertext_b64: string };
+    doc.ciphertext_b64 = `A${doc.ciphertext_b64.slice(1)}`;
+    await assert.rejects(
+      () => decryptGlvault(new TextEncoder().encode(JSON.stringify(doc)), PASSPHRASE),
+      /Wrong backup passphrase/
+    );
+  });
+
+  it('refuses a passphrase under the minimum length', async () => {
+    await assert.rejects(
+      async () => exportVaultGlvault(await fixtureVault(), account, 'short'),
+      /at least 10 characters/
+    );
+  });
+
+  it('refuses bytes that are not a .glvault container', async () => {
+    await assert.rejects(
+      () => decryptGlvault(new TextEncoder().encode('{"format":"something-else"}'), PASSPHRASE),
+      /Not a GhostLedger encrypted backup/
+    );
+  });
+
+  it('refuses a hostile KDF work factor instead of grinding on it', async () => {
+    const sealed = await exportVaultGlvault(await fixtureVault(), account, PASSPHRASE);
+    const doc = JSON.parse(Buffer.from(sealed).toString('utf8')) as {
+      kdf: { iterations: number };
+    };
+    doc.kdf.iterations = 10_000_000_000;
+    await assert.rejects(
+      () => decryptGlvault(new TextEncoder().encode(JSON.stringify(doc)), PASSPHRASE),
+      /malformed/
+    );
   });
 });

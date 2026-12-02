@@ -35,6 +35,7 @@
     saveAutoLockMinutes,
   } from '../lib/auto-lock';
   import { exportVaultZipBundle } from '../lib/zip';
+  import { MIN_GLVAULT_PASSPHRASE, decryptGlvault, exportVaultGlvault } from '../lib/glvault';
   import { parseRestoreArchive } from '../lib/zip-import';
   import { triggerBlobDownload } from '../lib/evidence-helper';
   import SkeletonLoader from './SkeletonLoader.svelte';
@@ -378,6 +379,28 @@
     triggerBlobDownload(zipBytes, 'ghostledger-export.zip', 'application/zip');
   }
 
+  // --- Encrypted backup (.glvault) ----------------------------------------------------
+  let glvaultPassphrase = $state('');
+  let glvaultError = $state<string | null>(null);
+  let glvaultStatus = $state<string | null>(null);
+  let glvaultBusy = $state(false);
+
+  async function handleExportGlvault(): Promise<void> {
+    glvaultError = null;
+    glvaultStatus = null;
+    glvaultBusy = true;
+    try {
+      const sealed = await exportVaultGlvault(session.vault, session.account, glvaultPassphrase);
+      triggerBlobDownload(sealed, 'ghostledger-backup.glvault', 'application/octet-stream');
+      glvaultPassphrase = '';
+      glvaultStatus = 'Encrypted backup downloaded. Without the passphrase it cannot be opened.';
+    } catch (err) {
+      glvaultError = err instanceof Error ? err.message : 'Could not export encrypted backup.';
+    } finally {
+      glvaultBusy = false;
+    }
+  }
+
   // --- Restore from Backup ZIP (Stage 2.7 Wave A) ------------------------------------
   // Preview parses first (same full validation as the restore itself), so a bad
   // archive is rejected before the password prompt.
@@ -385,43 +408,73 @@
   let restorePreview = $state<{ brokers: number; evidence: number; audit: number; customs: number } | null>(
     null
   );
+  /** A .glvault stays sealed until its passphrase unlocks the ZIP inside it. */
+  let restoreSealed = $state<Uint8Array | null>(null);
+  let restorePassphrase = $state('');
   let restorePassword = $state('');
   let restoreConfirm = $state('');
   let restoreBusy = $state(false);
   let restoreError = $state<string | null>(null);
   let restoreDone = $state(false);
 
+  async function previewRestoreZip(bytes: Uint8Array): Promise<void> {
+    const parsed = await parseRestoreArchive(bytes, { accountEmail: session.account.email });
+    let evidence = 0;
+    for (const record of Object.values(parsed.records)) evidence += record.evidence.length;
+    restoreBytes = bytes;
+    restorePreview = {
+      brokers: Object.keys(parsed.records).length,
+      evidence,
+      audit: parsed.audit_log.length,
+      customs: parsed.custom_brokers.length,
+    };
+  }
+
   async function handleRestoreFile(e: Event): Promise<void> {
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     restoreBytes = null;
     restorePreview = null;
+    restoreSealed = null;
+    restorePassphrase = '';
     restoreError = null;
     restoreDone = false;
     restorePassword = '';
     restoreConfirm = '';
     if (!file) return;
-    if (file.size > 4_000_000) {
-      restoreError = 'Backup ZIP must be 4 MB or smaller.';
+    // A .glvault wraps the ZIP, so it is larger; the archive's own bounds still apply.
+    const limit = file.name.toLowerCase().endsWith('.glvault') ? 8_000_000 : 4_000_000;
+    if (file.size > limit) {
+      restoreError = 'Backup file is larger than this vault can accept.';
       input.value = '';
       return;
     }
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const parsed = await parseRestoreArchive(bytes, { accountEmail: session.account.email });
-      let evidence = 0;
-      for (const record of Object.values(parsed.records)) evidence += record.evidence.length;
-      restoreBytes = bytes;
-      restorePreview = {
-        brokers: Object.keys(parsed.records).length,
-        evidence,
-        audit: parsed.audit_log.length,
-        customs: parsed.custom_brokers.length,
-      };
+      if (file.name.toLowerCase().endsWith('.glvault')) {
+        restoreSealed = bytes;
+      } else {
+        await previewRestoreZip(bytes);
+      }
     } catch (err) {
       restoreError = err instanceof Error ? err.message : String(err);
     } finally {
       input.value = ''; // allow re-selecting the same file
+    }
+  }
+
+  async function handleUnlockGlvault(): Promise<void> {
+    if (!restoreSealed) return;
+    restoreError = null;
+    restoreBusy = true;
+    try {
+      await previewRestoreZip(await decryptGlvault(restoreSealed, restorePassphrase));
+      restoreSealed = null;
+      restorePassphrase = '';
+    } catch (err) {
+      restoreError = err instanceof Error ? err.message : String(err);
+    } finally {
+      restoreBusy = false;
     }
   }
 
@@ -1290,10 +1343,11 @@
       >
         <div class="flex flex-wrap items-start justify-between gap-4 p-5">
           <div class="max-w-md">
-            <div class="text-sm font-medium text-[var(--text-primary)]">Export ZIP bundle</div>
-            <p class="mt-1 text-xs text-[var(--warning-text)]">
-              Downloaded ZIP archive is unencrypted (contains manifest.json, ledger.json,
-              profile.json, and evidence images). Store it securely.
+            <div class="text-sm font-medium text-[var(--text-primary)]">Export compliance ZIP</div>
+            <p class="mt-1 text-xs font-medium text-[var(--warning-text)]">
+              This ZIP is NOT encrypted. Anyone who opens it reads your name, address,
+              broker list, audit trail and evidence screenshots. Use it only for a lawyer,
+              regulator or dispute — otherwise download the encrypted backup below.
             </p>
           </div>
           <button
@@ -1306,11 +1360,56 @@
           </button>
         </div>
 
-        <!-- Restore from Backup ZIP -->
+        <!-- Encrypted backup (.glvault) -->
+        <div class="flex flex-col gap-3 p-5" data-testid="export-glvault-card">
+          <div class="max-w-md">
+            <div class="text-sm font-medium text-[var(--text-primary)]">
+              Encrypted backup (.glvault)
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]">
+              The same archive, sealed with AES-256-GCM under a passphrase you choose
+              (PBKDF2-SHA256, 600,000 iterations). Nothing in it is readable without that
+              passphrase — including by this app.
+            </p>
+          </div>
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              type="password"
+              autocomplete="new-password"
+              placeholder={`Backup passphrase (min ${MIN_GLVAULT_PASSPHRASE} characters)`}
+              aria-label="Encrypted backup passphrase"
+              data-testid="glvault-passphrase"
+              bind:value={glvaultPassphrase}
+              class="min-h-[40px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none sm:max-w-xs"
+            />
+            <button
+              type="button"
+              onclick={handleExportGlvault}
+              disabled={glvaultBusy}
+              data-testid="export-glvault"
+              class="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] whitespace-nowrap shrink-0 active:scale-[0.97] disabled:opacity-60"
+            >
+              <Lock class="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Export .glvault</span>
+            </button>
+          </div>
+          {#if glvaultError}
+            <p class="text-xs text-[var(--error-text)]" role="alert" data-testid="glvault-error">
+              {glvaultError}
+            </p>
+          {/if}
+          {#if glvaultStatus}
+            <p class="text-xs text-[var(--success-text)]" data-testid="glvault-success">
+              {glvaultStatus}
+            </p>
+          {/if}
+        </div>
+
+        <!-- Restore from backup (ZIP or .glvault) -->
         <div class="flex flex-col gap-3 p-5" data-testid="restore-zip-card">
           <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="max-w-md">
-              <div class="text-sm font-medium text-[var(--text-primary)]">Restore from Backup ZIP</div>
+              <div class="text-sm font-medium text-[var(--text-primary)]">Restore from backup</div>
               <p class="mt-1 text-xs text-[var(--warning-text)]">
                 Replaces the entire vault with the archive contents after password confirmation.
                 Entry bounds, evidence SHA-256 and the audit hash chain are verified before
@@ -1321,10 +1420,10 @@
               class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] whitespace-nowrap shrink-0 active:scale-[0.97]"
             >
               <RefreshCw class="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Choose ZIP…</span>
+              <span>Choose backup…</span>
               <input
                 type="file"
-                accept=".zip,application/zip"
+                accept=".zip,.glvault,application/zip,application/octet-stream"
                 data-testid="restore-zip-input"
                 class="sr-only"
                 onchange={handleRestoreFile}
@@ -1341,6 +1440,35 @@
             <p class="text-xs text-[var(--success-text)]" data-testid="restore-success">
               Restore complete — the vault now matches the backup archive.
             </p>
+          {/if}
+
+          {#if restoreSealed}
+            <div class="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5">
+              <p class="text-xs text-[var(--text-secondary)]">
+                This file is encrypted. Enter the passphrase it was exported with.
+              </p>
+              <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="password"
+                  autocomplete="off"
+                  placeholder="Backup passphrase"
+                  aria-label="Backup passphrase"
+                  data-testid="restore-glvault-passphrase"
+                  bind:value={restorePassphrase}
+                  class="min-h-[40px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none sm:max-w-xs"
+                />
+                <button
+                  type="button"
+                  onclick={handleUnlockGlvault}
+                  disabled={restoreBusy || !restorePassphrase}
+                  data-testid="restore-glvault-unlock"
+                  class="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] whitespace-nowrap shrink-0 active:scale-[0.97] disabled:opacity-60"
+                >
+                  <KeyRound class="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Unlock archive</span>
+                </button>
+              </div>
+            </div>
           {/if}
 
           {#if restorePreview}

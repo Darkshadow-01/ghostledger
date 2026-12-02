@@ -118,7 +118,7 @@
         id: 'act-export',
         section: 'Actions',
         label: 'Export Unencrypted ZIP Bundle',
-        meta: 'Ledger, profile, and evidence files',
+        meta: 'Plaintext — for a lawyer or regulator, not for storage',
         keywords: 'export zip backup download',
         icon: 'export',
         run: onExportZip,
