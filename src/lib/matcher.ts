@@ -48,6 +48,26 @@ function hasToken(haystack: string, needle: string): boolean {
   return new RegExp(`\\b${needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(haystack);
 }
 
+/**
+ * A full-name match only counts when the next token is not another word: "Ada
+ * Lovelace-Smith" and "Ada Lovelace Smith" are longer surnames, not this person.
+ * Locations, ages and numbers are legitimate continuations of a listing card.
+ */
+function fullNameMatch(text: string, fullName: string, allowedNext: Set<string>): boolean {
+  const tokens = text.split(' ').filter(Boolean);
+  const nameTokens = fullName.split(' ').filter(Boolean);
+  if (nameTokens.length === 0) return false;
+  for (let i = 0; i + nameTokens.length <= tokens.length; i += 1) {
+    if (!nameTokens.every((token, j) => tokens[i + j] === token)) continue;
+    const next = tokens[i + nameTokens.length];
+    if (!next) return true;
+    if (/^\d/.test(next)) return true;
+    if (allowedNext.has(next)) return true;
+    return false;
+  }
+  return false;
+}
+
 function digits(value: string): string {
   return value.replace(/\D+/g, '');
 }
@@ -73,17 +93,26 @@ export function matchCandidate(
 
   // --- name: the only signal that can make a card "this person" -------------
   const fullName = normalize(`${profile.first_name} ${profile.last_name}`);
+  // Listings commonly print "Last, First"; both orders are the same claim.
+  const reversedName = normalize(`${profile.last_name} ${profile.first_name}`);
   const lastName = normalize(profile.last_name);
+  const city = normalize(profile.city);
+  const state = normalize(profile.state);
   const aliases = (profile.aliases ?? []).map(normalize).filter((a) => a.length > 0);
+  const allowedNext = new Set([city, state, 'age'].filter((token) => token.length > 0));
 
   let nameSignal = 0;
-  if (fullName && text.includes(fullName)) {
+  if (
+    (fullName && fullNameMatch(text, fullName, allowedNext)) ||
+    (reversedName && fullNameMatch(text, reversedName, allowedNext))
+  ) {
     nameSignal = 4;
     reasons.push('name:full');
   } else {
     const alias = aliases.find((a) => text.includes(a));
     if (alias) {
-      nameSignal = 3;
+      // A two-token alias is as specific as the legal name; a single token is not.
+      nameSignal = alias.includes(' ') ? 4 : 3;
       reasons.push(`alias:${alias}`);
     }
   }
@@ -93,15 +122,16 @@ export function matchCandidate(
   score += nameSignal;
 
   // --- location ------------------------------------------------------------
-  const city = normalize(profile.city);
-  const state = normalize(profile.state);
+  let corroborated = false;
   const cityPresent = city.length > 0 && hasToken(text, city);
   const statePresent = state.length > 0 && hasToken(text, state);
   if (cityPresent && statePresent) {
     score += 2;
+    corroborated = true;
     reasons.push('location:city+state');
   } else if (cityPresent || statePresent) {
     score += 1;
+    corroborated = true;
     reasons.push(cityPresent ? 'location:city' : 'location:state');
   }
 
@@ -134,9 +164,11 @@ export function matchCandidate(
     if (streetName && text.includes(streetName)) {
       if (houseNumber && hasToken(text, houseNumber)) {
         score += 2;
+        corroborated = true;
         reasons.push('street:number+name');
       } else {
         score += 1;
+        corroborated = true;
         reasons.push('street:name');
       }
     }
@@ -145,6 +177,7 @@ export function matchCandidate(
   const zip = digits(profile.zip_code);
   if (zip.length === 5 && hasToken(text, zip)) {
     score += 1;
+    corroborated = true;
     reasons.push('zip');
   }
 
@@ -153,15 +186,19 @@ export function matchCandidate(
     .filter((p) => p.length >= 7);
   if (phones.some((p) => hasToken(text, p.slice(-4)))) {
     score += 2;
+    corroborated = true;
     reasons.push('phone:suffix');
   }
 
   // --- verdict -------------------------------------------------------------
   // No last-name signal at all is a different person, whatever else matches.
   if (!lastNamePresent) return { card, verdict: 'mismatch', score, reasons: ['name:absent'] };
-  // A high verdict requires a real name match; the other fields alone cannot
-  // promote a card (street+zip+phone on a namesake is not identity).
-  if (nameSignal > 0 && score >= 6) return { card, verdict: 'high', score, reasons };
+  // A high verdict requires a real name match and one independent corroborator.
+  // Age alone is not identity: namesakes share birthdays. The other fields alone
+  // cannot promote a card either (street+zip+phone on a namesake is not identity).
+  if (nameSignal > 0 && corroborated && score >= 6) {
+    return { card, verdict: 'high', score, reasons };
+  }
   return { card, verdict: 'ambiguous', score, reasons };
 }
 

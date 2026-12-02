@@ -6,6 +6,7 @@
 
 export const OPS = Object.freeze([
   'wait_for',
+  'settle',
   'fill',
   'click',
   'extract_match',
@@ -59,6 +60,12 @@ export function validateFlow(flow) {
       case 'wait_for':
         if (typeof step.selector !== 'string' || step.selector.length === 0) {
           throw new FlowValidationError(`step_${i}_bad_selector`);
+        }
+        break;
+      case 'settle':
+        // A bounded pause after the document is ready: no selector, no action.
+        if (step.ms !== undefined && (!Number.isInteger(step.ms) || step.ms < 0 || step.ms > 5000)) {
+          throw new FlowValidationError(`step_${i}_bad_settle_ms`);
         }
         break;
       case 'fill':

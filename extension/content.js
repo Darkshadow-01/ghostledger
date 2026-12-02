@@ -86,6 +86,9 @@ async function runFlow(runId, flow, fields, fromStep = 0, progress = {}) {
         case 'wait_for':
           await waitFor(step.selector, step.timeoutMs ?? DEFAULT_TIMEOUT_MS);
           break;
+        case 'settle':
+          await settle(step.ms ?? 2000);
+          break;
         case 'fill': {
           const value = fields[step.field];
           if (value === undefined || value === '') break; // optional field left blank
@@ -108,10 +111,15 @@ async function runFlow(runId, flow, fields, fromStep = 0, progress = {}) {
           if (els.length === 0 && !step.optional) {
             throw new Error(`extract_no_match:${step.selector}`);
           }
+          const seen = new Set(cards.map((card) => `${card.profileUrl}|${card.text.slice(0, 80)}`));
           for (const el of els) {
             const text = (el.innerText || el.textContent || '').trim().slice(0, 2000);
             if (!text) continue;
             const href = el.querySelector('a[href^="https://"]')?.href ?? '';
+            const key = `${href}|${text.slice(0, 80)}`;
+            // Generic selectors match nested containers; send each card once.
+            if (seen.has(key)) continue;
+            seen.add(key);
             cards.push({ text, profileUrl: href });
             found = true;
             if (href && !profileUrl) profileUrl = href;
@@ -161,6 +169,27 @@ function mustFind(selector) {
   const el = document.querySelector(selector);
   if (!el) throw new Error(`not_found:${selector}`);
   return el;
+}
+
+/** Wait for the document to finish loading, then let client-rendered results settle. */
+function settle(ms) {
+  const delay = (wait) => new Promise((resolve) => setTimeout(resolve, wait));
+  if (document.readyState === 'complete') return delay(ms);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, Math.min(ms + 1000, 6000));
+    const onLoad = () => {
+      cleanup();
+      delay(ms).then(resolve);
+    };
+    const cleanup = () => {
+      clearTimeout(timer);
+      window.removeEventListener('load', onLoad);
+    };
+    window.addEventListener('load', onLoad, { once: true });
+  });
 }
 
 function waitFor(selector, timeoutMs) {

@@ -38,6 +38,7 @@ describe('flow-core: the op vocabulary has no solve operation', () => {
         'extract_match',
         'fill',
         'pause_for_human',
+        'settle',
         'wait_for',
       ].sort(),
       'the DSL surface must stay free of any solving/auto-submit capability'
@@ -126,6 +127,23 @@ describe('flow-core: construction gate', () => {
       FlowValidationError,
       'a selector is required'
     );
+  });
+
+  it('accepts a bounded settle and rejects an unbounded one', () => {
+    for (const ms of [0, 500, 2000, 5000, undefined]) {
+      assert.ok(
+        validateFlow({ mode: 'scan', steps: [{ op: 'settle', ms }] }),
+        `ms ${ms} must be accepted`
+      );
+    }
+    for (const ms of [-1, 5001, 1.5, '2000']) {
+      assert.throws(
+        () => validateFlow({ mode: 'scan', steps: [{ op: 'settle', ms }] }),
+        (err: unknown) =>
+          err instanceof FlowValidationError && /bad_settle_ms/.test(err.message),
+        `ms ${ms} must be rejected`
+      );
+    }
   });
 
   it('rejects malformed steps', () => {
