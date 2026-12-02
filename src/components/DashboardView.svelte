@@ -795,7 +795,7 @@
                     <button
                       type="button"
                       onclick={() => onOpenBroker(spec.id)}
-                      class="text-left font-medium text-[var(--text-primary)] hover:underline underline-offset-4"
+                      class="inline-flex min-h-[24px] items-center text-left font-medium text-[var(--text-primary)] hover:underline underline-offset-4"
                     >
                       {spec.name}
                     </button>

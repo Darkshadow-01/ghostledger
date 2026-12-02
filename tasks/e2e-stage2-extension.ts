@@ -480,7 +480,7 @@ async function main(): Promise<void> {
     await ledgerBtn.click();
     await page.locator('button:has-text("Re-verify SHA-256 chain")').waitFor();
     await page.locator('button:has-text("Re-verify SHA-256 chain")').click();
-    const verified = page.getByText(/Hash chain verified across \d+ entries/);
+    const verified = page.getByText(/Intact: \d+ entries linked by SHA-256/);
     await verified.waitFor({ timeout: 10_000 });
     const afterCount = Number(/across (\d+) entries/.exec(await verified.textContent() ?? '')?.[1] ?? '0');
     assert.equal(afterCount, beforeCount, 're-verify must confirm every ledger entry');

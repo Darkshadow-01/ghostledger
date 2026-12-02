@@ -730,6 +730,7 @@
             <input
               id="prof-alias"
               type="text"
+              aria-label="Add an alias"
               bind:value={aliasInput}
               onkeydown={(e) => {
                 if (e.key === 'Enter') {

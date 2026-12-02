@@ -18,11 +18,12 @@
     onLockVault: () => void;
   } = $props();
 
+  // The four user journeys, in the order a case moves through them.
   const navItems: Array<{ id: ActiveRoute; label: string }> = [
-    { id: 'dashboard', label: 'Dashboard' },
     { id: 'exposure', label: 'Exposure' },
-    { id: 'ledger', label: 'Audit Ledger' },
-    { id: 'profile', label: 'Profile & Vault' },
+    { id: 'dashboard', label: 'Cases' },
+    { id: 'ledger', label: 'Proof' },
+    { id: 'profile', label: 'Vault' },
   ];
 </script>
 
@@ -33,7 +34,7 @@
     <button
       type="button"
       onclick={() => onNavigate('dashboard')}
-      class="text-left text-sm font-semibold tracking-[-0.025em] text-[var(--text-primary)] whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity"
+      class="inline-flex min-h-[24px] items-center text-left text-sm font-semibold tracking-[-0.025em] text-[var(--text-primary)] whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity"
     >
       GhostLedger
     </button>

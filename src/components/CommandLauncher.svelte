@@ -66,7 +66,7 @@
       {
         id: 'act-dashboard',
         section: 'Actions',
-        label: 'Go to Dashboard',
+        label: 'Go to Cases',
         meta: 'Compliance queue',
         keywords: 'dashboard home brokers catalog',
         shortcut: 'G D',
@@ -86,7 +86,7 @@
       {
         id: 'act-ledger',
         section: 'Actions',
-        label: 'Inspect Cryptographic Audit Ledger',
+        label: 'Open Proof File',
         meta: 'SHA-256 hash chain',
         keywords: 'ledger audit chain sha256 verify',
         shortcut: 'G L',
@@ -99,7 +99,7 @@
       {
         id: 'act-profile',
         section: 'Actions',
-        label: 'Open Profile & Vault',
+        label: 'Open Vault',
         meta: 'Local profile, password, recovery key',
         keywords: 'profile setup vault password recovery',
         shortcut: 'G P',

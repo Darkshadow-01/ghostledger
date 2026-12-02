@@ -436,24 +436,33 @@
                 ? 'Step 2 of 2 · Offline Recovery Backup'
                 : mode === 'reset-confirm' || mode === 'reset-request'
                   ? '15-Minute Single-Use Password Reset'
-                  : 'Scrypt Auth · AES-256-GCM Encrypted Vault'}
+                  : 'Exposure · Cases · Proof'}
             </span>
           </div>
 
           <h1 class="mt-2 text-2xl sm:text-3xl font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
             {pendingRecovery
-              ? 'Protect access to your encrypted vault.'
-              : 'Your data removal ledger, encrypted end-to-end.'}
+              ? 'Keep a way back into your vault.'
+              : 'Find out who is selling your data — and prove it is gone.'}
           </h1>
 
           <p class="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)]">
             {pendingRecovery
-              ? 'Your vault master key is wrapped client-side. Store this recovery code safely before continuing to your profile.'
-              : 'Account sessions use hardened HttpOnly cookies, CSRF checks, scrypt password hashing, and parameterized SQL persistence while broker dossiers remain AES-256-GCM encrypted.'}
+              ? 'Your recovery key is the only copy. Store it somewhere safe before continuing to your profile.'
+              : 'GhostLedger shows the brokers that list you, walks you through each opt-out, and keeps a dated receipt you can hand to a regulator. Your profile never leaves this device unencrypted.'}
           </p>
         </div>
 
-        <dl class="surface-tint rounded-xl divide-y divide-[var(--border-hairline)] text-xs">
+        <details class="surface-tint rounded-xl px-4 py-3 text-xs">
+          <summary class="cursor-pointer list-none font-medium text-[var(--text-secondary)]">
+            How this works
+          </summary>
+          <p class="mt-2 leading-relaxed text-[var(--text-muted)]">
+            Your password unlocks a vault key that only your browser holds. The server stores
+            encrypted envelopes it cannot read, and every change is chained with SHA-256 so
+            tampering is visible.
+          </p>
+          <dl class="mt-3 divide-y divide-[var(--border-hairline)]">
           <div class="flex items-center justify-between gap-4 px-4 py-3">
             <dt class="text-[var(--text-secondary)]">Password auth</dt>
             <dd class="font-mono-tabular text-[var(--text-primary)]">
@@ -476,7 +485,8 @@
               {BROKER_SPECS.length} brokers · SHA-256 chain
             </dd>
           </div>
-        </dl>
+          </dl>
+        </details>
       </aside>
 
       <section class="surface-elevated overflow-hidden rounded-xl p-6 sm:p-8 lg:col-span-7">
@@ -631,8 +641,8 @@
                 Create account
               </h2>
               <p class="mt-1 text-sm text-[var(--text-secondary)]">
-                Your email and password create a scrypt-verified account and wrap your AES-256-GCM
-                vault key.
+                Start with the email brokers already know. Your profile is encrypted before it is
+                saved.
               </p>
 
               <div class="mt-5 space-y-4">
@@ -701,8 +711,8 @@
                   </div>
 
                   <p id="signup-password-rules" class="mt-1.5 text-xs text-[var(--text-muted)]">
-                    Minimum 10 characters. Hashed via scrypt on the server and PBKDF2-SHA256
-                    client-side to wrap your AES-256 vault key.
+                    Minimum 10 characters. The details of how it protects your vault are under
+                    “How this works”.
                   </p>
                 </div>
 
@@ -758,7 +768,7 @@
                 Sign in
               </h2>
               <p class="mt-1 text-sm text-[var(--text-secondary)]">
-                Authenticate via HttpOnly cookie session and unlock your AES-256-GCM vault.
+                Sign in to see your exposure, your open cases and the proof you have collected.
               </p>
 
               {#if activeServerEmail}

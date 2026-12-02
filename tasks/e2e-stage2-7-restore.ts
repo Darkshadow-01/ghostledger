@@ -118,7 +118,7 @@ async function main(): Promise<void> {
 
   /** Profile & Vault -> the pane that carries Export / Restore. */
   const openDataResetPane = async (): Promise<void> => {
-    await nav('Profile & Vault');
+    await nav('Vault');
     await page.locator('button:has-text("Data & Reset")').click();
     await page.locator('[data-testid="restore-zip-card"]').waitFor();
   };
@@ -195,7 +195,7 @@ async function main(): Promise<void> {
 
     // --- 5. Delete the custom broker --------------------------------------------
     step('delete: type exact name -> gone from Dashboard search and ⌘K');
-    await nav('Dashboard');
+    await nav('Cases');
     // The table paginates (PAGE_SIZE 15 over ~101 specs) — search first so the
     // row is on page 1 regardless of catalog size.
     const search = page.locator('input[aria-label="Search brokers by name or domain"]');
@@ -267,7 +267,7 @@ async function main(): Promise<void> {
 
     // --- 10. Restored state + fresh chain verification --------------------------
     step('restored: findable on Dashboard, Evidence gallery (1), hash chain re-verifies');
-    await nav('Dashboard');
+    await nav('Cases');
     await search.fill(BROKER_NAME);
     await row.waitFor({ timeout: 15_000 });
     assert.equal(await row.count(), 1, 'custom broker must come back from the ZIP');
@@ -275,10 +275,10 @@ async function main(): Promise<void> {
     await page.getByText('Evidence gallery (1)').waitFor({ timeout: 15_000 });
 
     // The launcher command re-runs verifyLedgerChain against the RESTORED vault.
-    await openLauncher('Inspect Cryptographic');
+    await openLauncher('Open Proof File');
     await page.keyboard.press('Enter');
     await page
-      .getByText(/Hash chain verified across \d+ entries/)
+      .getByText(/Intact: \d+ entries linked by SHA-256/)
       .waitFor({ timeout: 15_000 });
 
     // --- 11. error budget --------------------------------------------------------

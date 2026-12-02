@@ -84,9 +84,16 @@ const LIVE_TEMPLATES: Record<string, string> = {
   'microsoft-bing': 'https://www.bing.com/search?q=%22{first}+{last}%22+{city}+{state}',
 };
 
+const TEMPLATE_FIELDS = {
+  first: 'first_name',
+  last: 'last_name',
+  city: 'city',
+  state: 'state',
+} as const;
+
 function fillTemplate(template: string): string {
-  return template.replace(/\{(first|last|city|state)\}/g, (_, key: keyof typeof PROFILE) =>
-    encodeURIComponent(String(PROFILE[key] ?? ''))
+  return template.replace(/\{(first|last|city|state)\}/g, (_, key: keyof typeof TEMPLATE_FIELDS) =>
+    encodeURIComponent(String(PROFILE[TEMPLATE_FIELDS[key]] ?? ''))
   );
 }
 
@@ -194,6 +201,13 @@ function pageHtml(cards: OfflineCase['cards']): string {
 }
 
 async function runOffline(): Promise<void> {
+  // A live URL without the name is a search for nothing; catch that here.
+  const probe = fillTemplate('{first}-{last}');
+  if (probe !== 'Jane-Doe') {
+    console.error(`Template fill is broken: expected "Jane-Doe", got "${probe}"`);
+    process.exit(1);
+  }
+
   const browser = await chromium.launch();
   const page = await browser.newPage();
   const rows: Array<{ case: string; cards: number; verdict: string; ok: boolean }> = [];

@@ -706,6 +706,7 @@
       {:else if activeRoute === 'ledger'}
         <LedgerView
           entries={session.vault.audit_log}
+          records={session.vault.records}
           verification={ledgerStatus}
           onReverify={handleReverifyLedger}
         />

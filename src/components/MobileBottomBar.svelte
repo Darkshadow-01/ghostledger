@@ -27,7 +27,7 @@
       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}"
   >
     <LayoutGrid class="h-4 w-4" aria-hidden="true" />
-    <span>Brokers</span>
+    <span>Cases</span>
   </button>
 
   <button
@@ -53,7 +53,7 @@
       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}"
   >
     <ShieldCheck class="h-4 w-4" aria-hidden="true" />
-    <span>Ledger</span>
+    <span>Proof</span>
   </button>
 
   <button

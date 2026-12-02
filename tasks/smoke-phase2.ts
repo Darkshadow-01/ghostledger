@@ -18,6 +18,52 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright';
 
+
+/**
+ * Runs inside the page. Kept free of inner named helpers because the bundler's
+ * `keepNames` shim cannot travel through Playwright's function serialization.
+ */
+function collectA11yViolations(): string[] {
+  const issues: string[] = [];
+  if (!document.querySelector('main')) issues.push('missing main landmark');
+  if (!document.querySelector('nav[aria-label]')) issues.push('nav without aria-label');
+  const h1s = document.querySelectorAll('h1');
+  if (h1s.length !== 1) issues.push(`expected exactly one h1, found ${h1s.length}`);
+  const ids = new Set<string>();
+  for (const el of document.querySelectorAll('[id]')) {
+    if (ids.has(el.id)) issues.push(`duplicate id: ${el.id}`);
+    ids.add(el.id);
+  }
+  for (const el of document.querySelectorAll('button')) {
+    const name = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
+    if (!name) issues.push(`button without accessible name: ${el.outerHTML.slice(0, 80)}`);
+    const box = el.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0 && (box.width < 24 || box.height < 24)) {
+      issues.push(`button target under 24px: ${name.slice(0, 40)}`);
+    }
+  }
+  for (const el of document.querySelectorAll('a[href]')) {
+    if (!(el.getAttribute('aria-label') ?? el.textContent ?? '').trim()) {
+      issues.push(`link without accessible name: ${el.getAttribute('href')}`);
+    }
+  }
+  for (const el of document.querySelectorAll('input, select, textarea')) {
+    if ((el as HTMLInputElement).type === 'hidden') continue;
+    const labelled =
+      el.hasAttribute('aria-label') ||
+      el.hasAttribute('aria-labelledby') ||
+      (el.id && document.querySelector(`label[for="${el.id}"]`)) ||
+      el.closest('label');
+    if (!labelled) issues.push(`form control without label: ${el.outerHTML.slice(0, 80)}`);
+  }
+  for (const img of document.querySelectorAll('img')) {
+    if (!img.hasAttribute('alt')) {
+      issues.push(`img without alt: ${img.getAttribute('src')?.slice(0, 40)}`);
+    }
+  }
+  return issues;
+}
+
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Outside the unit (8900-8959), e2e (8960-8989) and smoke (8990-8994) ranges.
 const PORT = 9300 + (process.pid % 50);
@@ -123,7 +169,7 @@ async function main(): Promise<void> {
 
   /** Profile & Vault -> the pane that carries Export / Restore / Wipe. */
   const openDataResetPane = async (): Promise<void> => {
-    await nav('Profile & Vault');
+    await nav('Vault');
     await page.locator('button:has-text("Data & Reset")').click();
     await page.locator('[data-testid="restore-zip-card"]').waitFor();
   };
@@ -136,7 +182,7 @@ async function main(): Promise<void> {
   };
 
   const openBroker = async (): Promise<void> => {
-    await nav('Dashboard');
+    await nav('Cases');
     const search = page.locator('input[aria-label="Search brokers by name or domain"]');
     await search.fill(BROKER_NAME);
     const row = page.getByRole('button', { name: BROKER_NAME, exact: true });
@@ -266,11 +312,20 @@ async function main(): Promise<void> {
 
     await openBroker();
     await page.getByText('Evidence gallery (1)').waitFor({ timeout: 20_000 });
-    await openLauncher('Inspect Cryptographic');
+    await openLauncher('Open Proof File');
     await page.keyboard.press('Enter');
-    await page.getByText(/Hash chain verified across \d+ entries/).waitFor({ timeout: 20_000 });
+    await page.getByText(/Intact: \d+ entries linked by SHA-256/).waitFor({ timeout: 20_000 });
 
-    // --- 7. wipe ----------------------------------------------------------------
+    // --- 7. accessibility across the four journeys ------------------------------
+    step('a11y: Exposure, Cases, Proof and Vault pass the programmatic AA spot-check');
+    for (const view of ['Exposure', 'Cases', 'Proof', 'Vault']) {
+      await nav(view);
+      await page.waitForTimeout(250);
+      const violations = await page.evaluate(collectA11yViolations);
+      assert.deepEqual(violations, [], `${view} accessibility violations:\n${violations.join('\n')}`);
+    }
+
+    // --- 8. wipe ----------------------------------------------------------------
     step('wipe: password + DELETE removes the account, the vault and its blobs');
     await openDataResetPane();
     await page.locator('button:has-text("Wipe All Local Data")').click();
