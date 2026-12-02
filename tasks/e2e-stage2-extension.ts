@@ -17,7 +17,11 @@
  *   Before -> After evidence pair with both SHA-256s -> ledger re-verifies
  *   across the new entries -> error budget all zero.
  *
- * Run: npx tsx tasks/e2e-stage2-extension.ts   (requires `npm run build` first)
+ * The assisted UI is off by default after the Phase 3 NO-GO (docs/PIVOT-MEMO.md),
+ * so this suite needs a build that opts in:
+ *
+ *   VITE_EXPERIMENTAL_EXTENSION=1 npm run build
+ *   npx tsx tasks/e2e-stage2-extension.ts
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';

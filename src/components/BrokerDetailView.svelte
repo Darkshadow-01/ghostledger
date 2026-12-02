@@ -22,7 +22,11 @@
   } from '../types/ghostledger';
   import { CATEGORY_LABELS, collectRequiredFields } from '../lib/brokers';
   import { runPreFlight } from '../lib/preflight';
-  import { generateLegalNotice } from '../lib/notices';
+  import {
+    buildEscalationMailto,
+    computeDeadlineStatus,
+    generateLegalNotice,
+  } from '../lib/notices';
   import { buildBrokerDossierPdf } from '../lib/pdf';
   import {
     EVIDENCE_ORIGIN_LABELS,
@@ -183,6 +187,14 @@
   const requiredFields = $derived(collectRequiredFields(spec));
   const validConfirmationEvidence = $derived(validateConfirmationEvidence(record, record.evidence));
   const notice = $derived(generateLegalNotice({ jurisdiction, spec, record, profile }));
+  const deadline = $derived(
+    computeDeadlineStatus({ jurisdiction, submittedAt: record.submitted_at })
+  );
+  const escalationHref = $derived(
+    deadline.state === 'violation' && deadline.deadlineAt
+      ? buildEscalationMailto({ spec, jurisdiction, deadlineAt: deadline.deadlineAt })
+      : null
+  );
   const brokerAudits = $derived(
     auditLog.filter((e) => e.broker_id === spec.id).slice().reverse()
   );
@@ -418,6 +430,24 @@
           </span>
         </div>
         <div class="flex justify-between">
+          <span>Statutory response ({deadline.deadlineDays}d {jurisdiction.toUpperCase()})</span>
+          <span
+            class="font-mono-tabular font-medium {deadline.state === 'violation'
+              ? 'text-[var(--danger-text)]'
+              : deadline.state === 'due_soon'
+                ? 'text-[var(--warning-text)]'
+                : 'text-[var(--text-primary)]'}"
+          >
+            {#if deadline.state === 'not_submitted'}
+              —
+            {:else if deadline.state === 'violation'}
+              {Math.abs(deadline.daysRemaining)}d overdue
+            {:else}
+              {deadline.daysRemaining}d remaining
+            {/if}
+          </span>
+        </div>
+        <div class="flex justify-between">
           <span>Confirmation proof</span>
           <span
             class="font-medium {validConfirmationEvidence
@@ -428,6 +458,25 @@
           </span>
         </div>
       </div>
+
+      {#if deadline.state === 'violation' && escalationHref && deadline.deadlineAt}
+        <div class="mt-3 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3">
+          <div class="text-xs font-semibold text-[var(--danger-text)]">
+            Statutory Violation — Escalation Ready
+          </div>
+          <p class="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            The {deadline.deadlineDays}-day {jurisdiction.toUpperCase()} window lapsed on
+            {new Date(deadline.deadlineAt).toISOString().slice(0, 10)}. The email link carries no
+            profile details; attach the downloaded dossier for identity.
+          </p>
+          <a
+            href={escalationHref}
+            class="mt-2 inline-flex min-h-[36px] items-center rounded-md border border-[var(--danger-border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--danger-text)] hover:opacity-90"
+          >
+            Compose escalation email
+          </a>
+        </div>
+      {/if}
 
       {#if record.state === 'submitted' || record.state === 'awaiting_email'}
         <div class="mt-5 space-y-3 border-t border-[var(--border-hairline)] pt-4">

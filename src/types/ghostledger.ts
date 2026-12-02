@@ -45,6 +45,8 @@ export interface BrokerSpec {
   notes: string;
   /** Set only on user-defined brokers (`spec_status: 'custom'`); catalog specs omit it. */
   jurisdiction?: Jurisdiction;
+  /** Published privacy contact, when the catalog records one. Never invented. */
+  contact_email?: string;
 }
 
 /**

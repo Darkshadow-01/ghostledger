@@ -150,3 +150,81 @@ export function generateLegalNotice(params: {
     ].join('\n'),
   };
 }
+
+/** One calendar day in ms; deadlines are calendar-day windows, not 24h rolling clocks. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Within a week of the deadline the UI switches from "on track" to "due soon". */
+const DUE_SOON_DAYS = 7;
+
+export type DeadlineState = 'not_submitted' | 'on_track' | 'due_soon' | 'violation';
+
+export interface DeadlineStatus {
+  jurisdiction: Jurisdiction;
+  /** UTC midnight of the last day the broker may respond, or null before submission. */
+  deadlineAt: number | null;
+  /** Whole calendar days left; negative once the window has lapsed. */
+  daysRemaining: number;
+  state: DeadlineState;
+  deadlineDays: number;
+}
+
+function utcMidnight(ts: number): number {
+  const d = new Date(ts);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+/**
+ * Countdown anchored to the record's own submission date. Using `now` as the anchor
+ * would reset the clock on every render and never surface a missed deadline.
+ */
+export function computeDeadlineStatus(params: {
+  jurisdiction: Jurisdiction;
+  submittedAt: number | null;
+  now?: number;
+}): DeadlineStatus {
+  const { jurisdiction, submittedAt, now = Date.now() } = params;
+  const deadlineDays = STATUTORY_DEADLINE_DAYS[jurisdiction];
+  if (!submittedAt) {
+    return { jurisdiction, deadlineAt: null, daysRemaining: 0, state: 'not_submitted', deadlineDays };
+  }
+  const deadlineAt = utcMidnight(submittedAt) + deadlineDays * DAY_MS;
+  const daysRemaining = Math.round((deadlineAt - utcMidnight(now)) / DAY_MS);
+  const state: DeadlineState =
+    daysRemaining < 0 ? 'violation' : daysRemaining <= DUE_SOON_DAYS ? 'due_soon' : 'on_track';
+  return { jurisdiction, deadlineAt, daysRemaining, state, deadlineDays };
+}
+
+const STATUTE_LABELS: Record<Jurisdiction, string> = {
+  ccpa: 'CCPA/CPRA',
+  gdpr: 'GDPR Article 17',
+  pdpa: 'PDPA Sections 16, 21 and 25',
+};
+
+/**
+ * Escalation link for a lapsed window. The body deliberately carries no name, email,
+ * address or listing URL — the identity-bearing document is the downloaded dossier,
+ * not a URL that lands in browser history and clipboard managers.
+ */
+export function buildEscalationMailto(params: {
+  spec: BrokerSpec;
+  jurisdiction: Jurisdiction;
+  deadlineAt: number;
+}): string {
+  const { spec, jurisdiction, deadlineAt } = params;
+  // Take the first line only: a crafted address must never smuggle a header.
+  const raw = (spec.contact_email ?? '').split(/[\r\n]/)[0].trim();
+  const recipient = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(raw) ? raw : '';
+  const statute = STATUTE_LABELS[jurisdiction];
+  const due = new Date(deadlineAt).toISOString().slice(0, 10);
+  const subject = `Statutory escalation — ${statute} request overdue (${spec.name})`;
+  const body = [
+    `To the Privacy / Data Protection Officer at ${spec.name},`,
+    ``,
+    `My ${statute} erasure request concerning ${spec.opt_out_url} was due by ${due}.`,
+    `The statutory response window has lapsed. Please confirm deletion, or state the lawful`,
+    `basis for refusal and the retention period you are relying on.`,
+    ``,
+    `A timestamped, hash-chained evidence dossier is available on request.`,
+  ].join('\n');
+  return `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}

@@ -121,6 +121,15 @@ async function main(): Promise<void> {
     await page
       .locator('label:has-text("I have stored this recovery key") input[type="checkbox"]')
       .check();
+    // The recovery back-check gates the button; retype the requested segment.
+    const keyParts = (
+      await page.locator('[data-testid="one-time-recovery-key"] .select-all span').allInnerTexts()
+    ).map((t) => t.trim());
+    const segIndex = Number(
+      (await page.locator('label[for="recovery-backcheck"]').innerText()).match(/segment (\d+)/)?.[1] ??
+        0
+    );
+    await page.locator('#recovery-backcheck').fill(keyParts[segIndex] ?? '');
     await page.locator('button:has-text("Continue to GhostLedger")').click();
 
     await page.locator('#onboard-fn').waitFor();

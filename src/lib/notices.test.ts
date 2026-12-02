@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { BrokerRecord, BrokerSpec, Jurisdiction, UserProfile } from '../types/ghostledger';
-import { computeStatutoryDeadline, generateLegalNotice } from './notices';
+import {
+  buildEscalationMailto,
+  computeDeadlineStatus,
+  computeStatutoryDeadline,
+  generateLegalNotice,
+} from './notices';
 
 const spec: BrokerSpec = {
   id: 'broker-alpha',
@@ -172,5 +177,102 @@ describe('computeStatutoryDeadline', () => {
     const day = 24 * 60 * 60 * 1000;
     assert.ok(deadline >= before + 45 * day, 'deadline must be at least 45 days out');
     assert.ok(deadline <= after + 45 * day, 'deadline must be at most 45 days out');
+  });
+});
+
+describe('computeDeadlineStatus', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const submitted = Date.UTC(2026, 0, 1); // 2026-01-01T00:00:00Z
+
+  function status(jurisdiction: Jurisdiction, now: number) {
+    return computeDeadlineStatus({ jurisdiction, submittedAt: submitted, now });
+  }
+
+  it('anchors the window to the submission date, not to today', () => {
+    assert.equal(status('ccpa', submitted).daysRemaining, 45);
+    assert.equal(status('gdpr', submitted).daysRemaining, 30);
+    assert.equal(status('pdpa', submitted).daysRemaining, 30);
+  });
+
+  it('reports the final day as zero and still due-soon, not a violation', () => {
+    const lastDay = status('ccpa', submitted + 45 * DAY);
+    assert.equal(lastDay.daysRemaining, 0);
+    assert.equal(lastDay.state, 'due_soon');
+    assert.equal(lastDay.deadlineAt, submitted + 45 * DAY);
+  });
+
+  it('flags the first day past the window as a statutory violation', () => {
+    const late = status('ccpa', submitted + 46 * DAY);
+    assert.equal(late.daysRemaining, -1);
+    assert.equal(late.state, 'violation');
+  });
+
+  it('separates due-soon from on-track at seven days', () => {
+    assert.equal(status('gdpr', submitted + 23 * DAY).state, 'due_soon');
+    assert.equal(status('gdpr', submitted + 22 * DAY).state, 'on_track');
+  });
+
+  it('returns not_submitted when there is no submission timestamp', () => {
+    const none = computeDeadlineStatus({ jurisdiction: 'ccpa', submittedAt: null, now: submitted });
+    assert.equal(none.state, 'not_submitted');
+    assert.equal(none.deadlineAt, null);
+    assert.equal(none.daysRemaining, 0);
+  });
+
+  it('counts calendar days across a leap February', () => {
+    // 2024-02-01 + 30 days = 2024-03-02 (Feb 2024 has 29 days).
+    const feb1 = Date.UTC(2024, 1, 1);
+    const deadline = computeDeadlineStatus({ jurisdiction: 'gdpr', submittedAt: feb1, now: feb1 });
+    assert.equal(deadline.deadlineAt, Date.UTC(2024, 2, 2));
+    assert.equal(deadline.daysRemaining, 30);
+  });
+});
+
+describe('buildEscalationMailto', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const deadline = Date.UTC(2026, 1, 15);
+
+  it('targets the broker contact when one is known', () => {
+    const href = buildEscalationMailto({
+      spec: { ...spec, contact_email: 'privacy@alpha.test' },
+      jurisdiction: 'ccpa',
+      deadlineAt: deadline,
+    });
+    assert.match(href, /^mailto:privacy@alpha\.test\?/);
+  });
+
+  it('opens with an empty recipient when no contact is known', () => {
+    const href = buildEscalationMailto({ spec, jurisdiction: 'gdpr', deadlineAt: deadline });
+    assert.match(href, /^mailto:\?/);
+  });
+
+  it('carries the statute and deadline but no profile PII', () => {
+    const href = buildEscalationMailto({
+      spec,
+      jurisdiction: 'ccpa',
+      deadlineAt: deadline,
+    });
+    const decoded = decodeURIComponent(href);
+    assert.match(decoded, /CCPA/);
+    assert.match(decoded, /2026-02-15/);
+    assert.doesNotMatch(decoded, /Ada|Lovelace|ada@example\.test/);
+  });
+
+  it('strips CR/LF so a crafted contact cannot inject headers', () => {
+    const href = buildEscalationMailto({
+      spec: { ...spec, contact_email: 'privacy@alpha.test\r\nBcc: evil@x.test' },
+      jurisdiction: 'pdpa',
+      deadlineAt: deadline,
+    });
+    // Body newlines are legitimately %0A; the recipient must carry no header bytes.
+    const target = href.split('?')[0];
+    assert.doesNotMatch(target, /%0D|%0A|Bcc|\r|\n/);
+    assert.equal(target, 'mailto:privacy@alpha.test');
+  });
+
+  it('encodes the body so spaces and ampersands survive', () => {
+    const href = buildEscalationMailto({ spec, jurisdiction: 'gdpr', deadlineAt: deadline });
+    assert.doesNotMatch(href, / /);
+    assert.match(href, /%20/);
   });
 });

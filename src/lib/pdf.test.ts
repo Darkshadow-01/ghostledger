@@ -207,3 +207,88 @@ describe('escapePdfText', () => {
     assert.equal(/[^\x20-\x7e]/.test(escapePdfText('ünïcødé ∞')), false);
   });
 });
+
+// 4x3 RGB fixtures, generated once and pinned so the byte-level paths are deterministic.
+const PNG_4x3 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGElEQVR4nGNkYGiwYWCAIBaGAAY4QOEAADRaAd5bUJu1AAAAAElFTkSuQmCC';
+const JPEG_4x3 =
+  '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAADAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCx8PvhF4O/4Ri2/wCKfs/++T6D3ooorw8VjsV7ef72W7+0/wDM9XIcxxv9lYb9/P4I/afb1P/Z';
+
+function pdfWithEvidence(items: Array<Partial<BrokerRecord['evidence'][number]>>): Buffer {
+  const base = record(items.length);
+  const rec: BrokerRecord = {
+    ...base,
+    evidence: items.map((item, i) => ({ ...base.evidence[i], ...item })),
+  };
+  return Buffer.from(
+    buildBrokerDossierPdf({
+      spec,
+      record: rec,
+      profile,
+      auditEntries: auditLog(3),
+      ledgerStatus: { valid: true, count: 3, broken_at_seq: null, reason: null },
+      jurisdiction: 'ccpa',
+    })
+  );
+}
+
+describe('buildBrokerDossierPdf evidence images', () => {
+  it('embeds a JPEG as a DCTDecode image XObject', () => {
+    const pdf = pdfWithEvidence([
+      { mime_type: 'image/jpeg', data_url: `data:image/jpeg;base64,${JPEG_4x3}`, origin: 'extension_capture' },
+    ]);
+    const text = pdf.toString('latin1');
+    assert.match(text, /\/Subtype \/Image/);
+    assert.match(text, /\/Filter \/DCTDecode/);
+    assert.match(text, /\/XObject << \/Im1 \d+ 0 R >>/);
+    assert.match(text, /\/Width 4 \/Height 3/);
+    assert.match(text, /Extension capture/);
+  });
+
+  it('embeds an 8-bit RGB PNG through FlateDecode with the PNG predictor', () => {
+    const pdf = pdfWithEvidence([
+      { mime_type: 'image/png', data_url: `data:image/png;base64,${PNG_4x3}`, origin: 'uploaded_screenshot' },
+    ]);
+    const text = pdf.toString('latin1');
+    assert.match(text, /\/Subtype \/Image/);
+    assert.match(text, /\/Filter \/FlateDecode/);
+    assert.match(text, /\/Predictor 15/);
+    assert.match(text, /\/Colors 3/);
+    assert.match(text, /\/Columns 4/);
+    assert.match(text, /Uploaded screenshot/);
+  });
+
+  it('keeps the xref valid once image objects are appended', () => {
+    const pdf = pdfWithEvidence([
+      { mime_type: 'image/jpeg', data_url: `data:image/jpeg;base64,${JPEG_4x3}` },
+      { mime_type: 'image/png', data_url: `data:image/png;base64,${PNG_4x3}` },
+    ]);
+    const { entries } = parseXref(pdf);
+    for (const entry of entries) {
+      if (entry.offset === 0) continue;
+      const at = pdf.subarray(entry.offset).toString('ascii');
+      const m = /^(\d+) 0 obj\b/.exec(at);
+      assert.ok(m, `offset ${entry.offset} must point at an object header`);
+      assert.equal(Number(m[1]), entry.objectNumber);
+    }
+  });
+
+  it('falls back to a hash-only line for undecodable evidence bytes', () => {
+    const pdf = pdfWithEvidence([
+      { mime_type: 'image/png', data_url: 'data:image/png;base64,AAAA' },
+    ]);
+    const text = pdf.toString('latin1');
+    assert.doesNotMatch(text, /\/Subtype \/Image/);
+    assert.match(text, /image omitted/);
+  });
+
+  it('skips an oversized image instead of bloating the dossier', () => {
+    const huge = 'A'.repeat(3 * 1024 * 1024);
+    const pdf = pdfWithEvidence([
+      { mime_type: 'image/jpeg', data_url: `data:image/jpeg;base64,${huge}` },
+    ]);
+    const text = pdf.toString('latin1');
+    assert.doesNotMatch(text, /\/Subtype \/Image/);
+    assert.match(text, /image omitted \\\(size\\\)/);
+  });
+});

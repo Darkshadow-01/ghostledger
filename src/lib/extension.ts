@@ -12,6 +12,14 @@ import { validateBridgeResponse } from '@/extension/guards.js';
 /** Pinned by the manifest `key`; the user never types an extension ID. */
 export const EXTENSION_ID = 'cipchfieoicnnnigeibbdpppgjenlilo';
 
+/**
+ * The MV3 flow engine is validated against offline fixtures only (docs/PIVOT-MEMO.md).
+ * It stays in the repo and under `eval:extension`, but the production UI must opt in
+ * explicitly: `VITE_EXPERIMENTAL_EXTENSION=1 npm run dev`.
+ */
+export const EXPERIMENTAL_EXTENSION_ENABLED =
+  import.meta.env?.VITE_EXPERIMENTAL_EXTENSION === '1';
+
 export type AssistedProfileFields = Partial<
   Record<
     | 'first_name'
@@ -77,6 +85,7 @@ function send(message: unknown): Promise<unknown> {
  * Drives whether the assisted button renders at all.
  */
 export async function getSupportedBrokers(): Promise<string[] | null> {
+  if (!EXPERIMENTAL_EXTENSION_ENABLED) return null;
   if (!getRuntime()) return null;
   const pong = validateBridgeResponse(await send({ v: 1, type: 'ping' }));
   if (!pong || pong.type !== 'pong') return null;
