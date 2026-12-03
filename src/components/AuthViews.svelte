@@ -674,7 +674,6 @@
               valid={signinValid}
               {busy}
               {error}
-              {DEMO_MODE}
               {demoBusy}
               onLoadDemo={handleLoadDemo}
               onSubmit={handleSignIn}

@@ -9,7 +9,6 @@
     valid,
     busy,
     error,
-    DEMO_MODE,
     demoBusy,
     onLoadDemo,
     onSubmit,
@@ -23,7 +22,6 @@
     valid: boolean;
     busy: boolean;
     error: string | null;
-    DEMO_MODE: boolean;
     demoBusy: boolean;
     onLoadDemo?: () => Promise<void>;
     onSubmit: (e: SubmitEvent) => void;
@@ -31,6 +29,8 @@
     activeServerEmail?: string;
     onSignOutServer: () => Promise<void>;
   } = $props();
+
+  const DEMO_MODE = import.meta.env?.VITE_DEMO_MODE === '1';
 </script>
 
         <form in:fly={{ y: 6, duration: 160 }} onsubmit={onSubmit} novalidate>
