@@ -59,6 +59,18 @@ const scanFlow = [
   { op: 'capture_screenshot', label: 'before' },
 ];
 
+/**
+ * Challenge-walled brokers load an interstitial first. The human clears it in
+ * the tab BEFORE extraction; otherwise the "results" capture is the challenge
+ * page itself. Only brokers with `challenge: true` use this flow.
+ */
+const challengePause = {
+  op: 'pause_for_human',
+  reason: 'captcha',
+  prompt: 'Clear the security check in the page, then click Resume.',
+};
+const challengedScanFlow = [challengePause, ...scanFlow];
+
 // `navigates` tells the content script to commit this step BEFORE the click:
 // the submit replaces the document, so progress must already point past it.
 const submitAndConfirm = [
@@ -100,8 +112,9 @@ export const SPECS = {
     searchUrl: 'https://www.peoplefinders.com/opt-out',
     optOutUrl: 'https://www.peoplefinders.com/opt-out',
     requiredFields: ['first_name', 'last_name', 'city', 'state', 'email'],
+    challenge: true,
     flows: {
-      scan: scanFlow,
+      scan: challengedScanFlow,
       opt_out: [
         { op: 'wait_for', selector: '#optout-form' },
         ...fill(['first_name', 'last_name', 'city', 'state', 'email']),
@@ -136,8 +149,9 @@ export const SPECS = {
     searchUrl: 'https://www.beenverified.com/app/optout/search',
     optOutUrl: 'https://www.beenverified.com/app/optout/search',
     requiredFields: ['first_name', 'last_name', 'email', 'state'],
+    challenge: true,
     flows: {
-      scan: scanFlow,
+      scan: challengedScanFlow,
       opt_out: [
         { op: 'wait_for', selector: '#optout-form' },
         ...fill(['first_name', 'last_name', 'email', 'state']),
@@ -171,8 +185,9 @@ export const SPECS = {
     searchUrl: 'https://www.whitepages.com/name',
     optOutUrl: 'https://www.whitepages.com/suppression-requests',
     requiredFields: ['city', 'state'],
+    challenge: true,
     flows: {
-      scan: scanFlow,
+      scan: challengedScanFlow,
       opt_out: [
         // captcha_gate: the human step is FIRST — the flow structurally cannot
         // reach the form before the gate is cleared.
@@ -204,8 +219,9 @@ export const SPECS = {
     searchUrl: 'https://www.peoplelooker.com/opt-out/',
     optOutUrl: 'https://www.peoplelooker.com/opt-out/',
     requiredFields: ['first_name', 'last_name', 'email'],
+    challenge: true,
     flows: {
-      scan: scanFlow,
+      scan: challengedScanFlow,
       opt_out: standardOptOut({
         fields: ['first_name', 'last_name', 'email'],
         email: true,
@@ -217,8 +233,9 @@ export const SPECS = {
     searchUrl: 'https://www.fastpeoplesearch.com/removal',
     optOutUrl: 'https://www.fastpeoplesearch.com/optout',
     requiredFields: ['email'],
+    challenge: true,
     flows: {
-      scan: scanFlow,
+      scan: challengedScanFlow,
       opt_out: standardOptOut({ fields: ['email'], captcha: true, email: true }),
     },
   },
@@ -227,8 +244,9 @@ export const SPECS = {
     searchUrl: 'https://www.truepeoplesearch.com/removal',
     optOutUrl: 'https://www.truepeoplesearch.com/removal',
     requiredFields: ['email'],
+    challenge: true,
     flows: {
-      scan: scanFlow,
+      scan: challengedScanFlow,
       opt_out: gateFirstOptOut({ fields: ['email'] }),
     },
   },

@@ -47,6 +47,17 @@ The extension remains a **human-gated form assistant**: it can prefill a form it
 recognises, pause for every CAPTCHA and email step, and capture evidence. It is proven
 against fixtures and against the SPA end-to-end; it is not proven against live broker DOM.
 
+## Update 2026-12-03 — Option B prefilled search
+
+The bridge is now on by default (still `ping`-gated) and is labelled **"Assisted
+Search (Extension)"** in the UI. It builds a broker search URL locally from the
+unlocked vault, opens one tab, pauses before extraction on challenge-walled
+brokers, and renders captured cards for an explicit **Confirm Match / Not Me**
+decision. It still does not scrape in the background, solve a CAPTCHA, submit a
+form, or send search terms to GhostLedger's server. It is also still not proven
+against live broker DOM; absence of the extension degrades to the manual
+**"Open live search"** link.
+
 ## What is proven and worth building on
 
 1. **Zero-knowledge vault.** AES-256-GCM envelope, client-side KDF, zero PII server-side.

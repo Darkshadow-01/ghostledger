@@ -17,8 +17,9 @@
  *   Before -> After evidence pair with both SHA-256s -> ledger re-verifies
  *   across the new entries -> error budget all zero.
  *
- * The assisted UI is off by default after the Phase 3 NO-GO (docs/PIVOT-MEMO.md),
- * so this suite needs a build that opts in:
+ * The assisted UI is on by default (the extension must still answer `ping`); this
+ * suite builds once more with `VITE_EXPERIMENTAL_EXTENSION=1` so the environment
+ * is explicit:
  *
  *   VITE_EXPERIMENTAL_EXTENSION=1 npm run build
  *   npx tsx tasks/e2e-stage2-extension.ts
@@ -427,6 +428,24 @@ async function main(): Promise<void> {
     await workTab(scanPage);
     await scanDialog.getByText(/toolbar click/).waitFor({ timeout: 30_000 });
 
+    // --- 4a. human confirmation: reject the namesake, confirm the real card ---
+    step('scan cards: Not Me on the namesake, Confirm Match on the listing');
+    await scanDialog
+      .getByText('Captured results — confirm the one that is you')
+      .waitFor({ timeout: 15_000 });
+    const candidates = scanDialog.locator('[data-testid="candidate-card"]');
+    assert.equal(await candidates.count(), 2, 'both captured cards must render');
+    // The matcher never selects: the default outcome is not_found.
+    assert.equal(
+      await candidates.nth(1).getAttribute('data-decision'),
+      'pending',
+      'no card may be pre-confirmed by the matcher'
+    );
+    await candidates.nth(0).locator('button:has-text("Not Me")').click();
+    await candidates.nth(1).locator('button:has-text("Confirm Match")').click();
+    assert.equal(await candidates.nth(0).getAttribute('data-decision'), 'rejected');
+    assert.equal(await candidates.nth(1).getAttribute('data-decision'), 'confirmed');
+
     // captureBlocked -> the SPA's own gate: Continue must demand proof...
     await scanDialog.locator('button:has-text("Continue (I completed this step)")').click();
     await scanDialog.getByText(/Attach a screenshot/).waitFor();
@@ -435,6 +454,20 @@ async function main(): Promise<void> {
     await scanDialog.getByText('Ready to hash & store locally').waitFor({ timeout: 10_000 });
     await scanDialog.locator('button:has-text("Continue (I completed this step)")').click();
     await scanDialog.waitFor({ state: 'detached', timeout: 15_000 });
+
+    // The confirmed card's URL is what the vault stored: reopening the scan
+    // modal must prefill exactly that listing.
+    await page.locator('button:has-text("Run Recheck Scan")').click();
+    const recheckDialog = page.locator('[role="dialog"]');
+    await recheckDialog.waitFor();
+    assert.equal(
+      await recheckDialog.locator('#pause-listing-url').inputValue(),
+      'https://www.peoplefinders.com/p/jamie-extension-77',
+      'the confirmed listing URL must be the one saved'
+    );
+    await recheckDialog.locator('button:has-text("Abort")').click();
+    await recheckDialog.waitFor({ state: 'detached' });
+
     await page.locator('button:has-text("Launch Assisted Opt-Out")').waitFor({
       timeout: 10_000,
     });

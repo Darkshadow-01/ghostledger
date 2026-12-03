@@ -5,7 +5,8 @@
   import { readFileAsDataUrl, renderLocalReceiptSnapshot } from '../lib/evidence-helper';
   import { sanitizeEvidenceDataUrl, sanitizeHttpsUrl } from '../lib/sanitize';
   import { getSupportedBrokers, runAssistedCheck } from '../lib/extension';
-  import { matchCandidates, resolveMatchAction } from '../lib/matcher';
+  import { matchCandidates, type CandidateCard, type CandidateMatch } from '../lib/matcher';
+  import { buildSearchUrl } from '@/extension/search-url.js';
   import { focusTrap } from '../lib/focus-trap';
 
   let {
@@ -56,6 +57,10 @@
   let assistedSupported = $state<string[] | null>(null);
   let assistedBusy = $state(false);
   let assistedStatus = $state<string | null>(null);
+  /** One row per captured card; the human confirms exactly one or rejects it. */
+  let candidateCards = $state<
+    Array<{ card: CandidateCard; match: CandidateMatch; decision: 'pending' | 'confirmed' | 'rejected' }>
+  >([]);
 
   $effect(() => {
     if (!open) return;
@@ -67,6 +72,7 @@
     assistedSupported = null;
     assistedBusy = false;
     assistedStatus = null;
+    candidateCards = [];
     void getSupportedBrokers().then((supported) => {
       assistedSupported = supported;
     });
@@ -141,22 +147,19 @@
       if (result.profileUrl) profileUrl = result.profileUrl;
       if (result.pausedFor.includes('email_verify')) optOutOutcome = 'awaiting_email';
 
-      // Local matcher: only a single unambiguous card may fill the listing URL.
-      // `ambiguous` NEVER auto-selects — it stays a human decision in this modal.
+      // Captured cards are candidates, never a verdict. Nothing is `found`
+      // until the human confirms one below; the matcher only suggests.
       let matchNote = '';
       if (profile && result.cards.length > 0) {
-        const action = resolveMatchAction(matchCandidates(profile, result.cards, Date.now()));
-        if (action.action === 'select') {
-          profileUrl = action.profileUrl || profileUrl;
-          scanOutcome = 'found';
-          matchNote = ' The local matcher identified a single matching listing.';
-        } else if (action.action === 'pause_for_human') {
-          profileUrl = '';
-          matchNote =
-            ' Several possible listings matched — pick the right URL yourself below; nothing was auto-selected.';
-        } else {
-          matchNote = ' No listing matched your saved profile — review manually below.';
-        }
+        const outcome = matchCandidates(profile, result.cards, Date.now());
+        candidateCards = outcome.matches.map((match) => ({
+          card: match.card,
+          match,
+          decision: 'pending',
+        }));
+        profileUrl = '';
+        scanOutcome = 'not_found';
+        matchNote = ' Confirm the listing that is you, or mark each one Not Me.';
       }
       const shot = result.evidence[0];
       if (shot) {
@@ -193,8 +196,50 @@
     }
   }
 
+  /** The human chose this card; the matcher's opinion is now just a hint. */
+  function confirmCard(index: number) {
+    const chosen = candidateCards[index];
+    if (!chosen) return;
+    candidateCards = candidateCards.map((entry, i) => ({
+      ...entry,
+      decision:
+        i === index ? 'confirmed' : entry.decision === 'confirmed' ? 'pending' : entry.decision,
+    }));
+    profileUrl = chosen.card.profileUrl;
+    scanOutcome = 'found';
+  }
+
+  /** Not this person. Clearing the only confirmed card returns to not_found. */
+  function rejectCard(index: number) {
+    candidateCards = candidateCards.map((entry, i) =>
+      i === index ? { ...entry, decision: 'rejected' } : entry
+    );
+    if (!candidateCards.some((entry) => entry.decision === 'confirmed')) {
+      profileUrl = '';
+      scanOutcome = 'not_found';
+    }
+  }
+
+  function verdictLabel(verdict: CandidateMatch['verdict']): string {
+    if (verdict === 'high') return 'Strong match';
+    if (verdict === 'ambiguous') return 'Possible match';
+    return 'Probably not you';
+  }
+
   const targetUrl = $derived(
-    sanitizeHttpsUrl(mode === 'scan' ? spec.search_url : spec.opt_out_url) ?? '#'
+    sanitizeHttpsUrl(
+      mode === 'scan'
+        ? (buildSearchUrl(
+            spec.id,
+            profile && {
+              first_name: profile.first_name,
+              last_name: profile.last_name,
+              city: profile.city,
+              state: profile.state,
+            }
+          ) ?? spec.search_url)
+        : spec.opt_out_url
+    ) ?? '#'
   );
   const safeEvidencePreview = $derived(
     evidence ? sanitizeEvidenceDataUrl(evidence.dataUrl) : null
@@ -267,7 +312,9 @@
       <div class="mt-4 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="min-w-0 flex-1">
-            <div class="text-xs text-[var(--text-muted)]">Official endpoint</div>
+            <div class="text-xs text-[var(--text-muted)]">
+              {mode === 'scan' ? 'Prefilled live search' : 'Official endpoint'}
+            </div>
             <div class="truncate font-mono-tabular text-xs text-[var(--text-primary)]">
               {targetUrl}
             </div>
@@ -278,7 +325,7 @@
             rel="noopener noreferrer"
             class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] whitespace-nowrap shrink-0"
           >
-            <span>Open broker page</span>
+            <span>{mode === 'scan' ? 'Open live search' : 'Open broker page'}</span>
             <ExternalLink class="w-3.5 h-3.5" aria-hidden="true" />
           </a>
         </div>
@@ -291,11 +338,13 @@
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0 flex-1">
               <div class="text-xs text-[var(--text-muted)]">
-                Assisted run — GhostLedger extension
+                Assisted Search (Extension)
               </div>
               <p class="mt-0.5 text-xs text-[var(--text-secondary)]">
                 {assistedStatus ??
-                  `Runs the guided ${mode === 'scan' ? 'scan' : 'opt-out'} in a broker tab. You solve every challenge there; GhostLedger never does.`}
+                  (mode === 'scan'
+                    ? 'Opens a prefilled search in a broker tab. You clear every challenge and confirm the match; GhostLedger never scrapes or submits.'
+                    : 'Runs the guided opt-out in a broker tab. You solve every challenge there; GhostLedger never does.')}
               </p>
             </div>
             <button
@@ -308,6 +357,74 @@
             </button>
           </div>
         </div>
+      {/if}
+
+      {#if mode === 'scan' && candidateCards.length > 0}
+        <section
+          class="mt-4 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5"
+          aria-label="Captured search results"
+        >
+          <div class="text-xs font-medium text-[var(--text-secondary)]">
+            Captured results — confirm the one that is you
+          </div>
+          <p class="mt-0.5 text-xs text-[var(--text-muted)]">
+            Nothing is recorded until you confirm. GhostLedger never picks a listing for you.
+          </p>
+          <ul class="mt-2.5 space-y-2.5">
+            {#each candidateCards as entry, i (entry.card.profileUrl + i)}
+              {@const href = sanitizeHttpsUrl(entry.card.profileUrl)}
+              <li
+                class="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5"
+                data-testid="candidate-card"
+                data-decision={entry.decision}
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    class="text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]"
+                  >
+                    {verdictLabel(entry.match.verdict)}
+                  </span>
+                  {#if entry.decision !== 'pending'}
+                    <span class="text-[11px] font-medium text-[var(--text-secondary)]">
+                      {entry.decision === 'confirmed' ? 'Confirmed' : 'Not me'}
+                    </span>
+                  {/if}
+                </div>
+                <p class="mt-1 text-sm text-[var(--text-primary)] line-clamp-4">
+                  {entry.card.text}
+                </p>
+                {#if href}
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="mt-1 inline-block max-w-full truncate text-xs text-[var(--accent-primary)] underline underline-offset-2"
+                  >
+                    Open listing
+                  </a>
+                {/if}
+                <div class="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onclick={() => confirmCard(i)}
+                    aria-pressed={entry.decision === 'confirmed'}
+                    class="min-h-[36px] rounded-md bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-ink)]"
+                  >
+                    Confirm Match
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => rejectCard(i)}
+                    aria-pressed={entry.decision === 'rejected'}
+                    class="min-h-[36px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)]"
+                  >
+                    Not Me
+                  </button>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </section>
       {/if}
 
       <div class="mt-4 space-y-4">

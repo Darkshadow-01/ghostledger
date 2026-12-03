@@ -9,6 +9,7 @@
 
 import { PROTOCOL_VERSION, isAllowedOrigin, isPing, validateRun } from './guards.js';
 import { SPECS, SPEC_KEYS } from './specs.js';
+import { buildSearchUrl } from './search-url.js';
 import { validateFlow } from './flow-core.js';
 import { createRunStore, resumePlan } from './run-state.js';
 
@@ -216,7 +217,11 @@ async function startRun(run) {
   // click with no preceding pause_for_human).
   validateFlow(flow);
 
-  const url = run.mode === 'scan' ? spec.searchUrl : spec.optOutUrl;
+  // Scan mode opens the prefilled search when the broker has a confirmed
+  // template; the catalog's generic search_url is only a fallback. Opt-out
+  // mode always opens the broker's own removal page.
+  const searchUrl = run.mode === 'scan' ? buildSearchUrl(run.brokerId, run.fields) : null;
+  const url = run.mode === 'scan' ? (searchUrl ?? spec.searchUrl) : spec.optOutUrl;
   const tab = await chrome.tabs.create({ url, active: true });
   const runId = crypto.randomUUID();
   const state = await store.begin({

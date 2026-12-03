@@ -13,12 +13,14 @@ import { validateBridgeResponse } from '@/extension/guards.js';
 export const EXTENSION_ID = 'cipchfieoicnnnigeibbdpppgjenlilo';
 
 /**
- * The MV3 flow engine is validated against offline fixtures only (docs/PIVOT-MEMO.md).
- * It stays in the repo and under `eval:extension`, but the production UI must opt in
- * explicitly: `VITE_EXPERIMENTAL_EXTENSION=1 npm run dev`.
+ * The MV3 flow engine is proven against offline fixtures only
+ * (docs/PIVOT-MEMO.md). It is a human-gated prefilled-search assistant, not a
+ * live-automation promise, and it is on by default: absence of the extension
+ * (no `ping`) degrades the UI to the manual prefilled link. Set
+ * `VITE_EXPERIMENTAL_EXTENSION=0` to hide the bridge entirely.
  */
-export const EXPERIMENTAL_EXTENSION_ENABLED =
-  import.meta.env?.VITE_EXPERIMENTAL_EXTENSION === '1';
+export const EXTENSION_BRIDGE_ENABLED =
+  import.meta.env?.VITE_EXPERIMENTAL_EXTENSION !== '0';
 
 export type AssistedProfileFields = Partial<
   Record<
@@ -85,7 +87,7 @@ function send(message: unknown): Promise<unknown> {
  * Drives whether the assisted button renders at all.
  */
 export async function getSupportedBrokers(): Promise<string[] | null> {
-  if (!EXPERIMENTAL_EXTENSION_ENABLED) return null;
+  if (!EXTENSION_BRIDGE_ENABLED) return null;
   if (!getRuntime()) return null;
   const pong = validateBridgeResponse(await send({ v: 1, type: 'ping' }));
   if (!pong || pong.type !== 'pong') return null;
@@ -106,9 +108,13 @@ export async function runAssistedCheck(
 ): Promise<AssistedRunResult> {
   if (!getRuntime()) return { ok: false, error: 'extension_absent' };
 
-  // Only non-empty fields the broker actually asks for travel; the flow skips
-  // blanks. Alternate contacts stay in the vault — they are matcher input only.
+  // A scan needs the four search fields even when the opt-out form asks for
+  // different ones (Whitepages' removal form asks only for city/state). The
+  // prefilled URL is built client-side from these; nothing else is added.
   const wanted = requiredFields ? new Set(requiredFields) : null;
+  if (wanted && mode === 'scan') {
+    for (const key of ['first_name', 'last_name', 'city', 'state'] as const) wanted.add(key);
+  }
   const fields: Record<string, string> = {};
   for (const key of [
     'first_name',

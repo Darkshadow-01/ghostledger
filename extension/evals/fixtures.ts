@@ -208,11 +208,18 @@ export function brokerPageHtml(brokerId: string, mode: 'scan' | 'opt_out'): stri
   const host = primaryHostFor(brokerId);
 
   if (mode === 'scan') {
+    // Challenge-walled brokers get the stand-in widget first, matching the
+    // leading pause_for_human their scan flow now declares.
+    const challenged = (SPECS[brokerId] as { challenge?: boolean }).challenge === true;
     return pageShell(
       brokerId,
-      `<div id="search-results">
+      `${challenged ? CAPTCHA_HTML : ''}
+       <div id="search-results">
          <div class="result-card">
            <a href="https://${host}/p/jane-doe-42">Jane Doe — Seattle, WA · age 39</a>
+         </div>
+         <div class="result-card">
+           <a href="https://${host}/p/jamie-extension-77">Jamie Extension — Seattle, WA · age 40</a>
          </div>
        </div>
        <p><a href="https://${host}/suppression-requests">Request removal</a></p>`
