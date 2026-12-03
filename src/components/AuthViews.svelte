@@ -2,11 +2,8 @@
   import { fade, fly } from 'svelte/transition';
   import {
     Check,
-    Clock,
     Copy,
     Download,
-    Eye,
-    EyeOff,
     KeyRound,
     Moon,
     ShieldCheck,
@@ -35,6 +32,10 @@
   import { triggerBlobDownload } from '../lib/evidence-helper';
   import type { LegalTab } from '../lib/routes';
   import AppFooter from './AppFooter.svelte';
+  import SignInView from './SignInView.svelte';
+  import SignUpView from './SignUpView.svelte';
+  import MfaChallengeView from './MfaChallengeView.svelte';
+  import RecoveryResetView from './RecoveryResetView.svelte';
 
   type AuthMode = 'signin' | 'signup' | 'recover' | 'reset-request' | 'reset-confirm' | 'mfa-challenge';
 
@@ -652,647 +653,70 @@
           </div>
 
           {#if mode === 'signup'}
-            <form in:fly={{ y: 6, duration: 160 }} onsubmit={handleSignUp} novalidate>
-              <h2 class="text-xl font-semibold tracking-[-0.025em] text-[var(--text-primary)]">
-                Create account
-              </h2>
-              <p class="mt-1 text-sm text-[var(--text-secondary)]">
-                Start with the email brokers already know. Your profile is encrypted before it is
-                saved.
-              </p>
-
-              <div class="mt-5 space-y-4">
-                <div>
-                  <label
-                    for="signup-email"
-                    class="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Email address
-                  </label>
-                  <input
-                    id="signup-email"
-                    type="email"
-                    autocomplete="email"
-                    bind:value={signupEmail}
-                    placeholder="you@example.com"
-                    class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
-                  />
-                </div>
-
-                <div>
-                  <div class="flex items-center justify-between">
-                    <label
-                      for="signup-password"
-                      class="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Password
-                    </label>
-                    <span class="font-mono-tabular text-[11px] text-[var(--text-muted)]">
-                      {signupPassword.length}/10+ chars
-                    </span>
-                  </div>
-                  <div class="relative mt-1.5">
-                    <input
-                      id="signup-password"
-                      type={showSignupPw ? 'text' : 'password'}
-                      autocomplete="new-password"
-                      aria-describedby="signup-password-rules"
-                      bind:value={signupPassword}
-                      class="w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 pr-16 text-sm text-[var(--text-primary)]"
-                    />
-                    <button
-                      type="button"
-                      onclick={() => {
-                        showSignupPw = !showSignupPw;
-                      }}
-                      aria-label={showSignupPw ? 'Hide password' : 'Show password'}
-                      class="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    >
-                      {#if showSignupPw}
-                        <EyeOff class="w-3.5 h-3.5" aria-hidden="true" />
-                      {:else}
-                        <Eye class="w-3.5 h-3.5" aria-hidden="true" />
-                      {/if}
-                      <span>{showSignupPw ? 'Hide' : 'Show'}</span>
-                    </button>
-                  </div>
-
-                  <div class="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                    <div
-                      class="h-full transition-all duration-150 {hasMinPasswordLength(signupPassword)
-                        ? 'bg-[var(--success-text)]'
-                        : 'bg-[var(--warning-text)]'}"
-                      style="width: {passwordStrengthRatio * 100}%"
-                    ></div>
-                  </div>
-
-                  <p id="signup-password-rules" class="mt-1.5 text-xs text-[var(--text-muted)]">
-                    Minimum 10 characters. The details of how it protects your vault are under
-                    “How this works”.
-                  </p>
-                </div>
-
-                <label class="flex items-start gap-2.5 pt-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    bind:checked={consentChecked}
-                    class="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent-primary)]"
-                  />
-                  <span class="text-xs leading-relaxed text-[var(--text-secondary)]">
-                    I agree to the
-                    <button
-                      type="button"
-                      onclick={() => onOpenLegal('privacy')}
-                      class="font-medium text-[var(--accent-soft-text)] underline underline-offset-2"
-                    >
-                      Privacy Policy
-                    </button>
-                    and
-                    <button
-                      type="button"
-                      onclick={() => onOpenLegal('terms')}
-                      class="font-medium text-[var(--accent-soft-text)] underline underline-offset-2"
-                    >
-                      Terms of Service
-                    </button>
-                    , and understand my recovery key is required to decrypt existing dossiers if I
-                    forget my password.
-                  </span>
-                </label>
-              </div>
-
-              {#if error}
-                <div
-                  role="alert"
-                  class="mt-4 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger-text)]"
-                >
-                  {error}
-                </div>
-              {/if}
-
-              <button
-                type="submit"
-                disabled={!signupValid || busy}
-                class="mt-6 w-full min-h-[44px] rounded-md bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors active:scale-[0.985]"
-              >
-                {busy ? 'Creating encrypted vault...' : 'Create account'}
-              </button>
-            </form>
+            <SignUpView
+              bind:email={signupEmail}
+              bind:password={signupPassword}
+              bind:showPassword={showSignupPw}
+              bind:consentChecked
+              valid={signupValid}
+              {passwordStrengthRatio}
+              hasMinPasswordLength={hasMinPasswordLength}
+              {busy}
+              {error}
+              onSubmit={handleSignUp}
+              {onOpenLegal}
+            />
           {:else if mode === 'signin'}
-            <form in:fly={{ y: 6, duration: 160 }} onsubmit={handleSignIn} novalidate>
-              <h2 class="text-xl font-semibold tracking-[-0.025em] text-[var(--text-primary)]">
-                Sign in
-              </h2>
-              <p class="mt-1 text-sm text-[var(--text-secondary)]">
-                Sign in to see your exposure, your open cases and the proof you have collected.
-              </p>
-
-              {#if activeServerEmail}
-                <div
-                  class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-accent)] bg-[var(--bg-tint)] px-3 py-2 text-xs text-[var(--text-secondary)]"
-                >
-                  <span>
-                    Active cookie session for
-                    <strong class="font-mono-tabular text-[var(--text-primary)]">
-                      {activeServerEmail}
-                    </strong>
-                    . Enter your password to decrypt.
-                  </span>
-                  <button
-                    type="button"
-                    onclick={() => void onSignOutServer()}
-                    class="font-medium text-[var(--accent-soft-text)] underline underline-offset-4"
-                  >
-                    Sign out
-                  </button>
-                </div>
-              {/if}
-
-              <div class="mt-5 space-y-4">
-                <div>
-                  <label
-                    for="signin-email"
-                    class="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Email address
-                  </label>
-                  <input
-                    id="signin-email"
-                    type="email"
-                    autocomplete="email"
-                    bind:value={signinEmail}
-                    placeholder="you@example.com"
-                    class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    for="signin-password"
-                    class="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Password
-                  </label>
-                  <div class="relative mt-1.5">
-                    <input
-                      id="signin-password"
-                      type={showSigninPw ? 'text' : 'password'}
-                      autocomplete="current-password"
-                      bind:value={signinPassword}
-                      class="w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 pr-16 text-sm text-[var(--text-primary)]"
-                    />
-                    <button
-                      type="button"
-                      onclick={() => {
-                        showSigninPw = !showSigninPw;
-                      }}
-                      aria-label={showSigninPw ? 'Hide password' : 'Show password'}
-                      class="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    >
-                      {#if showSigninPw}
-                        <EyeOff class="w-3.5 h-3.5" aria-hidden="true" />
-                      {:else}
-                        <Eye class="w-3.5 h-3.5" aria-hidden="true" />
-                      {/if}
-                      <span>{showSigninPw ? 'Hide' : 'Show'}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {#if error}
-                <div
-                  role="alert"
-                  class="mt-4 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger-text)]"
-                >
-                  {error}
-                </div>
-              {/if}
-
-              <button
-                type="submit"
-                disabled={!signinValid || busy}
-                class="mt-6 w-full min-h-[44px] rounded-md bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors active:scale-[0.985]"
-              >
-                {busy ? 'Verifying & decrypting...' : 'Sign in'}
-              </button>
-
-              {#if DEMO_MODE && onLoadDemo}
-                <button
-                  type="button"
-                  onclick={() => void handleLoadDemo()}
-                  disabled={demoBusy}
-                  class="mt-3 w-full min-h-[44px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-2.5 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 transition-colors active:scale-[0.985]"
-                >
-                  {demoBusy ? 'Seeding demo vault...' : 'Load Demo (Sherry Verma)'}
-                </button>
-              {/if}
-
-              <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4 text-xs">
-                <button
-                  type="button"
-                  onclick={() => switchMode('recover')}
-                  class="font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline underline-offset-4"
-                >
-                  Use recovery key
-                </button>
-                <button
-                  type="button"
-                  onclick={() => switchMode('reset-request')}
-                  class="font-medium text-[var(--accent-soft-text)] hover:opacity-85 underline underline-offset-4"
-                >
-                  Get 15-min reset link
-                </button>
-              </div>
-            </form>
+            <SignInView
+              bind:email={signinEmail}
+              bind:password={signinPassword}
+              bind:showPassword={showSigninPw}
+              valid={signinValid}
+              {busy}
+              {error}
+              {DEMO_MODE}
+              {demoBusy}
+              onLoadDemo={handleLoadDemo}
+              onSubmit={handleSignIn}
+              onSwitchMode={switchMode}
+              {activeServerEmail}
+              {onSignOutServer}
+            />
           {:else if mode === 'mfa-challenge'}
-            <form in:fly={{ y: 6, duration: 160 }} onsubmit={handleMfaChallenge} novalidate>
-              <h2 class="text-xl font-semibold tracking-[-0.025em] text-[var(--text-primary)]">
-                Two-factor authentication
-              </h2>
-              <p class="mt-1 text-sm text-[var(--text-secondary)]">
-                {mfaUseRecovery
-                  ? 'Enter one of the ten single-use recovery codes you saved when you enabled MFA.'
-                  : 'Enter the 6-digit code from your authenticator app. Codes refresh every 30 seconds.'}
-              </p>
-
-              <div class="mt-5">
-                {#if mfaUseRecovery}
-                  <div>
-                    <label
-                      for="mfa-recovery-code"
-                      class="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Recovery code
-                    </label>
-                    <input
-                      id="mfa-recovery-code"
-                      type="text"
-                      autocomplete="one-time-code"
-                      bind:value={mfaRecoveryCode}
-                      placeholder="XXXXX-XXXXX"
-                      class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm uppercase text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
-                    />
-                  </div>
-                {:else}
-                  <div>
-                    <label
-                      for="mfa-code"
-                      class="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Authentication code
-                    </label>
-                    <input
-                      id="mfa-code"
-                      type="text"
-                      inputmode="numeric"
-                      autocomplete="one-time-code"
-                      maxlength="6"
-                      bind:value={mfaCode}
-                      placeholder="123456"
-                      class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm tracking-[0.3em] text-[var(--text-primary)] placeholder:tracking-normal placeholder:text-[var(--text-muted)]"
-                    />
-                  </div>
-                {/if}
-              </div>
-
-              {#if error}
-                <div
-                  role="alert"
-                  class="mt-4 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger-text)]"
-                >
-                  {error}
-                </div>
-              {/if}
-
-              <button
-                type="submit"
-                disabled={!mfaAnswerReady || busy}
-                class="mt-6 w-full min-h-[44px] rounded-md bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors active:scale-[0.985]"
-              >
-                {busy ? 'Verifying code...' : 'Verify & unlock'}
-              </button>
-
-              <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4 text-xs">
-                <button
-                  type="button"
-                  onclick={() => {
-                    mfaUseRecovery = !mfaUseRecovery;
-                    mfaCode = '';
-                    mfaRecoveryCode = '';
-                    error = null;
-                  }}
-                  class="font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline underline-offset-4"
-                >
-                  {mfaUseRecovery ? 'Use authenticator code' : 'Use a recovery code'}
-                </button>
-                <button
-                  type="button"
-                  onclick={cancelMfaChallenge}
-                  class="font-medium text-[var(--accent-soft-text)] hover:opacity-85 underline underline-offset-4"
-                >
-                  Back to sign in
-                </button>
-              </div>
-            </form>
-          {:else if mode === 'recover'}
-            <form in:fly={{ y: 6, duration: 160 }} onsubmit={handleRecover} novalidate>
-              <h2 class="text-xl font-semibold tracking-[-0.025em] text-[var(--text-primary)]">
-                Recover with offline key
-              </h2>
-              <p class="mt-1 text-sm text-[var(--text-secondary)]">
-                Enter your one-time recovery key to unwrap your vault and rotate your password.
-              </p>
-
-              <div class="mt-5 space-y-4">
-                <div>
-                  <label
-                    for="recover-email"
-                    class="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Account email
-                  </label>
-                  <input
-                    id="recover-email"
-                    type="email"
-                    bind:value={recoverEmail}
-                    placeholder="you@example.com"
-                    class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    for="recover-key"
-                    class="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Recovery key
-                  </label>
-                  <input
-                    id="recover-key"
-                    type="text"
-                    bind:value={recoverKey}
-                    placeholder="GL-XXXX-XXXX-XXXX-XXXX-XXXX"
-                    class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm text-[var(--text-primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    for="recover-new-password"
-                    class="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    New password
-                  </label>
-                  <div class="relative mt-1.5">
-                    <input
-                      id="recover-new-password"
-                      type={showRecoverPw ? 'text' : 'password'}
-                      bind:value={recoverNewPassword}
-                      class="w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 pr-16 text-sm text-[var(--text-primary)]"
-                    />
-                    <button
-                      type="button"
-                      onclick={() => {
-                        showRecoverPw = !showRecoverPw;
-                      }}
-                      aria-label={showRecoverPw ? 'Hide password' : 'Show password'}
-                      class="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    >
-                      <span>{showRecoverPw ? 'Hide' : 'Show'}</span>
-                    </button>
-                  </div>
-                  <p class="mt-1.5 text-xs text-[var(--text-muted)]">Minimum 10 characters.</p>
-                </div>
-              </div>
-
-              {#if error}
-                <div
-                  role="alert"
-                  class="mt-4 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger-text)]"
-                >
-                  {error}
-                </div>
-              {/if}
-
-              <button
-                type="submit"
-                disabled={!recoverValid || busy}
-                class="mt-6 w-full min-h-[44px] rounded-md bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors active:scale-[0.985]"
-              >
-                {busy ? 'Recovering vault...' : 'Reset password'}
-              </button>
-
-              <div class="mt-5 border-t border-[var(--border-hairline)] pt-4 text-center">
-                <button
-                  type="button"
-                  onclick={() => switchMode('signin')}
-                  class="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline underline-offset-4"
-                >
-                  Back to Sign in
-                </button>
-              </div>
-            </form>
-          {:else if mode === 'reset-request'}
-            <form in:fly={{ y: 6, duration: 160 }} onsubmit={handleRequestResetLink} novalidate>
-              <h2 class="text-xl font-semibold tracking-[-0.025em] text-[var(--text-primary)]">
-                15-Minute Password Reset Link
-              </h2>
-              <p class="mt-1 text-sm text-[var(--text-secondary)]">
-                Emails a single-use reset link to your account address. It expires strictly after
-                15 minutes.
-              </p>
-
-              <div class="mt-5 space-y-4">
-                <div>
-                  <label
-                    for="reset-req-email"
-                    class="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Account email
-                  </label>
-                  <input
-                    id="reset-req-email"
-                    type="email"
-                    bind:value={resetReqEmail}
-                    placeholder="you@example.com"
-                    class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)]"
-                  />
-                </div>
-              </div>
-
-              {#if noticeMsg}
-                <div
-                  role="status"
-                  class="mt-4 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-secondary)]"
-                >
-                  {noticeMsg}
-                </div>
-              {/if}
-
-              {#if error}
-                <div
-                  role="alert"
-                  class="mt-4 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger-text)]"
-                >
-                  {error}
-                </div>
-              {/if}
-
-              <button
-                type="submit"
-                disabled={!isValidEmail(resetReqEmail) || busy}
-                class="mt-5 w-full min-h-[44px] rounded-md bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors active:scale-[0.985]"
-              >
-                {busy ? 'Sending reset link...' : 'Send 15-minute reset link'}
-              </button>
-
-              <div class="mt-5 border-t border-[var(--border-hairline)] pt-4 text-center">
-                <button
-                  type="button"
-                  onclick={() => switchMode('signin')}
-                  class="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline underline-offset-4"
-                >
-                  Back to Sign in
-                </button>
-              </div>
-            </form>
+            <MfaChallengeView
+              bind:code={mfaCode}
+              bind:recoveryCode={mfaRecoveryCode}
+              bind:useRecovery={mfaUseRecovery}
+              answerReady={mfaAnswerReady}
+              {busy}
+              bind:error
+              onSubmit={handleMfaChallenge}
+              onCancel={cancelMfaChallenge}
+            />
           {:else}
-            <form in:fly={{ y: 6, duration: 160 }} onsubmit={handleConfirmResetLink} novalidate>
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-xl font-semibold tracking-[-0.025em] text-[var(--text-primary)]">
-                  Complete Password Reset
-                </h2>
-                {#if validatedReset}
-                  <span
-                    class="inline-flex items-center gap-1 font-mono-tabular text-xs font-semibold {validatedRemainingSec > 0
-                      ? 'text-[var(--warning-text)]'
-                      : 'text-[var(--danger-text)]'}"
-                  >
-                    <Clock class="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>
-                      {validatedRemainingSec > 0
-                        ? `${formatCountdown(validatedRemainingSec)} left`
-                        : 'Expired'}
-                    </span>
-                  </span>
-                {/if}
-              </div>
-
-              {#if validatingToken}
-                <div class="mt-5 space-y-3" role="status" aria-label="Validating reset token">
-                  <div class="skeleton-shimmer h-10 w-full rounded-md"></div>
-                  <div class="skeleton-shimmer h-10 w-full rounded-md"></div>
-                  <div class="skeleton-shimmer h-10 w-full rounded-md"></div>
-                </div>
-              {:else if validatedReset}
-                <p class="mt-1 text-sm text-[var(--text-secondary)]">
-                  Resetting password for
-                  <span class="font-mono-tabular text-[var(--text-primary)]">
-                    {validatedReset.maskedEmail}
-                  </span>
-                  . Token invalidates immediately once used.
-                </p>
-
-                <div class="mt-5 space-y-4">
-                  <div>
-                    <label
-                      for="reset-rec-key"
-                      class="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Offline recovery key
-                    </label>
-                    <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                      Required to unlock your existing encrypted vault — a reset link on its own
-                      cannot replace it.
-                    </p>
-                    <input
-                      id="reset-rec-key"
-                      type="text"
-                      bind:value={resetRecoveryInput}
-                      placeholder="GL-XXXX-XXXX-XXXX-XXXX-XXXX"
-                      class="mt-1.5 w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-sm text-[var(--text-primary)]"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      for="reset-new-pw"
-                      class="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      New password (min 10 chars)
-                    </label>
-                    <div class="relative mt-1.5">
-                      <input
-                        id="reset-new-pw"
-                        type={showResetNewPw ? 'text' : 'password'}
-                        autocomplete="new-password"
-                        bind:value={resetNewPw}
-                        class="w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 pr-16 text-sm text-[var(--text-primary)]"
-                      />
-                      <button
-                        type="button"
-                        onclick={() => {
-                          showResetNewPw = !showResetNewPw;
-                        }}
-                        aria-label={showResetNewPw ? 'Hide password' : 'Show password'}
-                        class="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                      >
-                        <span>{showResetNewPw ? 'Hide' : 'Show'}</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {#if error}
-                  <div
-                    role="alert"
-                    class="mt-4 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger-text)]"
-                  >
-                    {error}
-                  </div>
-                {/if}
-
-                <button
-                  type="submit"
-                  disabled={!resetConfirmValid || busy}
-                  class="mt-6 w-full min-h-[44px] rounded-md bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors active:scale-[0.985]"
-                >
-                  {busy ? 'Updating credentials...' : 'Confirm password reset'}
-                </button>
-              {:else}
-                <div class="mt-4 space-y-4">
-                  <div
-                    role="alert"
-                    class="rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2.5 text-sm text-[var(--danger-text)]"
-                  >
-                    {error || 'This password reset link is invalid or has expired.'}
-                  </div>
-                  <button
-                    type="button"
-                    onclick={() => switchMode('reset-request')}
-                    class="w-full min-h-[42px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                  >
-                    Request a new 15-minute reset link
-                  </button>
-                </div>
-              {/if}
-
-              <div class="mt-5 border-t border-[var(--border-hairline)] pt-4 text-center">
-                <button
-                  type="button"
-                  onclick={() => {
-                    if (window.location.search.includes('reset_token')) {
-                      window.history.replaceState({}, '', window.location.pathname);
-                    }
-                    switchMode('signin');
-                  }}
-                  class="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline underline-offset-4"
-                >
-                  Back to Sign in
-                </button>
-              </div>
-            </form>
+            <RecoveryResetView
+              {mode}
+              bind:recoverEmail
+              bind:recoverKey
+              bind:recoverNewPassword
+              bind:showRecoverPw
+              {recoverValid}
+              bind:resetReqEmail
+              {noticeMsg}
+              {validatedReset}
+              {validatedRemainingSec}
+              {validatingToken}
+              bind:resetNewPw
+              bind:resetRecoveryInput
+              bind:showResetNewPw
+              {resetConfirmValid}
+              {busy}
+              {error}
+              onRecover={handleRecover}
+              onRequestReset={handleRequestResetLink}
+              onConfirmReset={handleConfirmResetLink}
+              onSwitchMode={switchMode}
+            />
           {/if}
         {/if}
       </section>
