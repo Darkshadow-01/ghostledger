@@ -8,7 +8,6 @@
     ChevronRight,
     ClipboardCheck,
     Clock,
-    Command,
     Plus,
     Search,
     ShieldAlert,
@@ -59,7 +58,6 @@
     onStartSweep,
     onGoToProfile,
     onGoToLedger,
-    onOpenLauncher,
     onAddCustomBroker,
   }: {
     records: Record<string, BrokerRecord>;
@@ -77,7 +75,6 @@
     onStartSweep: (brokerIds: string[]) => void;
     onGoToProfile: () => void;
     onGoToLedger: () => void;
-    onOpenLauncher: () => void;
     onAddCustomBroker: (input: {
       name: string;
       opt_out_url: string;
@@ -339,23 +336,33 @@
       </p>
     </div>
 
-    <button
-      type="button"
-      onclick={onGoToLedger}
-      aria-live="polite"
-      class="surface-card inline-flex min-h-[38px] items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-subtle)] transition-colors active:scale-[0.97]"
-    >
-      {#if ledgerStatus.valid}
-        <CheckCircle2 class="w-3.5 h-3.5 text-[var(--success-text)]" aria-hidden="true" />
-      {:else}
-        <ShieldAlert class="w-3.5 h-3.5 text-[var(--danger-icon)]" aria-hidden="true" />
-      {/if}
-      <span class="tabular-nums {ledgerStatus.valid ? 'text-[var(--success-text)]' : 'text-[var(--danger-text)]'}">
-        {ledgerStatus.valid
-          ? `Ledger verified (${ledgerStatus.count})`
-          : `Ledger integrity issue (${ledgerStatus.count})`}
-      </span>
-    </button>
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onclick={() => onStartSweep(sweepQueue.slice(0, 5).map((s) => s.id))}
+        disabled={sweepQueue.length === 0}
+        class="inline-flex min-h-[38px] items-center rounded-md bg-[var(--accent-primary)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.97]"
+      >
+        Start with Top 5 High-Risk Brokers
+      </button>
+      <button
+        type="button"
+        onclick={onGoToLedger}
+        aria-live="polite"
+        class="surface-card inline-flex min-h-[38px] items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-subtle)] transition-colors active:scale-[0.97]"
+      >
+        {#if ledgerStatus.valid}
+          <CheckCircle2 class="w-3.5 h-3.5 text-[var(--success-text)]" aria-hidden="true" />
+        {:else}
+          <ShieldAlert class="w-3.5 h-3.5 text-[var(--danger-icon)]" aria-hidden="true" />
+        {/if}
+        <span class="tabular-nums {ledgerStatus.valid ? 'text-[var(--success-text)]' : 'text-[var(--danger-text)]'}">
+          {ledgerStatus.valid
+            ? `Ledger verified (${ledgerStatus.count})`
+            : `Ledger integrity issue (${ledgerStatus.count})`}
+        </span>
+      </button>
+    </div>
   </div>
 
   {#if !hasProfile}
@@ -400,34 +407,45 @@
       </button>
     </div>
   {/if}
-
-  <section aria-label="Exposure telemetry" class="space-y-3">
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {#each [
-        { label: 'Tracked brokers', value: stats.total, tone: 'text-[var(--text-primary)]' },
-        { label: 'Action needed', value: stats.action, tone: 'text-[var(--text-primary)]' },
-        { label: 'Due for recheck', value: stats.due, tone: 'text-[var(--warning-text)]' },
-        {
-          label: 'Confirmed removed',
-          value: stats.confirmed,
-          tone: 'text-[var(--success-text)]',
-        },
-      ] as kpi, idx (kpi.label)}
-        <div
-          in:fly={{ y: 6, duration: 160, delay: idx * 25 }}
-          class="rounded-lg p-4 {idx === 0 ? 'surface-tint' : 'surface-card'}"
-        >
-          <div class="text-xs text-[var(--text-muted)]">{kpi.label}</div>
-          <div class="mt-1.5 font-mono-tabular text-2xl font-semibold {kpi.tone}">
-            {kpi.value}
-          </div>
+  <!-- One band: score, the four KPIs, and the breakdown. Same computeRiskScore() as ExposureView. -->
+  <section aria-label="Exposure risk score" class="surface-card rounded-lg p-4">
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <div>
+        <div class="flex items-baseline gap-2.5">
+          <span class="font-mono-tabular text-3xl font-semibold text-[var(--text-primary)]">
+            {risk.score}
+          </span>
+          <span
+            class="rounded-full border border-[var(--border-strong)] bg-[var(--bg-tint)] px-2.5 py-0.5 text-xs font-medium {risk.band === 'Clear' || risk.band === 'Low'
+              ? 'text-[var(--success-text)]'
+              : risk.band === 'Elevated'
+                ? 'text-[var(--warning-text)]'
+                : 'text-[var(--danger-text)]'}"
+          >
+            {risk.band}
+          </span>
         </div>
-      {/each}
+        <div class="mt-1 text-xs text-[var(--text-muted)]">Exposure Risk Score</div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-4">
+        {#each [
+          { label: 'Tracked', value: stats.total, tone: 'text-[var(--text-primary)]' },
+          { label: 'Action needed', value: stats.action, tone: 'text-[var(--text-primary)]' },
+          { label: 'Due for recheck', value: stats.due, tone: 'text-[var(--warning-text)]' },
+          { label: 'Confirmed removed', value: stats.confirmed, tone: 'text-[var(--success-text)]' },
+        ] as kpi (kpi.label)}
+          <div>
+            <div class="text-[11px] text-[var(--text-muted)]">{kpi.label}</div>
+            <div class="font-mono-tabular text-xl font-semibold {kpi.tone}">{kpi.value}</div>
+          </div>
+        {/each}
+      </div>
     </div>
 
-    <div class="surface-tint rounded-lg px-4 py-3">
-      <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-        <span>Exposure distribution across {stats.total} brokers</span>
+    <div class="mt-3">
+      <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+        <span>Distribution across {stats.total} tracked brokers</span>
         <span class="font-mono-tabular">
           {stats.confirmed} confirmed · {stats.inflight} in flight · {stats.notFound} clean · {stats.action}
           pending
@@ -455,48 +473,34 @@
         ></div>
       </div>
     </div>
-  </section>
 
-  <!-- Unified Exposure Risk Score — same computeRiskScore() as ExposureView -->
-  <section aria-label="Exposure risk score" class="surface-card rounded-lg p-4">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <div class="flex items-baseline gap-2.5">
-          <span class="font-mono-tabular text-3xl font-semibold text-[var(--text-primary)]">
-            {risk.score}
-          </span>
-          <span
-            class="rounded-full border border-[var(--border-strong)] bg-[var(--bg-tint)] px-2.5 py-0.5 text-xs font-medium {risk.band === 'Clear' || risk.band === 'Low'
-              ? 'text-[var(--success-text)]'
-              : risk.band === 'Elevated'
-                ? 'text-[var(--warning-text)]'
-                : 'text-[var(--danger-text)]'}"
-          >
-            {risk.band}
-          </span>
-        </div>
-        <div class="mt-1 text-xs text-[var(--text-muted)]">Unified Exposure Risk Score</div>
-        <p class="mt-2 font-mono-tabular text-[11px] text-[var(--text-secondary)]">
-          {RISK_FORMULA} · A={risk.activeListings} O={risk.overdueRechecks} B={risk.breachFindings}
-        </p>
-        <p class="mt-1 font-mono-tabular text-[11px] text-[var(--text-muted)]">
-          bands: {RISK_BANDS.map((b) => `${b.min === 0 && b.max === 0 ? '0' : `${b.min}-${b.max}`} ${b.label}`).join(' · ')}
-        </p>
-      </div>
-      <p class="max-w-md text-[11px] leading-relaxed text-[var(--text-muted)]">
-        {RISK_HONESTY_NOTE}
+    <details class="mt-2.5 text-[11px] text-[var(--text-muted)]">
+      <summary class="cursor-pointer select-none hover:text-[var(--text-secondary)]">
+        Technical details
+      </summary>
+      <p class="mt-1.5 font-mono-tabular text-[var(--text-secondary)]">
+        {RISK_FORMULA} · A={risk.activeListings} O={risk.overdueRechecks} B={risk.breachFindings}
       </p>
-    </div>
+      <p class="mt-1 font-mono-tabular">
+        bands: {RISK_BANDS.map((b) => `${b.min === 0 && b.max === 0 ? '0' : `${b.min}-${b.max}`} ${b.label}`).join(' · ')}
+      </p>
+      <p class="mt-1 max-w-prose leading-relaxed">{RISK_HONESTY_NOTE}</p>
+    </details>
   </section>
 
   <div class="space-y-3">
-    <p class="text-[11px] leading-relaxed text-[var(--text-muted)]">
-      <span class="font-medium text-[var(--text-secondary)]">{FAMILY_LABELS.data_broker}:</span>
-      People Search, Reverse Phone, Public Records — third-party removal targets.
-      <span class="ml-2 font-medium text-[var(--text-secondary)]">{FAMILY_LABELS.guide}:</span>
-      Identity &amp; Social, Social Platforms, Search Engines — self-service deletion links, not
-      removal targets.
-    </p>
+    <details class="text-[11px] leading-relaxed text-[var(--text-muted)]">
+      <summary class="cursor-pointer select-none hover:text-[var(--text-secondary)]">
+        What counts as a data broker?
+      </summary>
+      <p class="mt-1.5">
+        <span class="font-medium text-[var(--text-secondary)]">{FAMILY_LABELS.data_broker}:</span>
+        People Search, Reverse Phone, Public Records — third-party removal targets.
+        <span class="ml-2 font-medium text-[var(--text-secondary)]">{FAMILY_LABELS.guide}:</span>
+        Identity &amp; Social, Social Platforms, Search Engines — self-service deletion links, not
+        removal targets.
+      </p>
+    </details>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div
         role="tablist"
@@ -544,17 +548,7 @@
           class="surface-card inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0 active:scale-[0.97]"
         >
           <ClipboardCheck class="w-3.5 h-3.5 text-[var(--accent-blue)]" aria-hidden="true" />
-          <span>Batch Pre-Flight ({filteredSpecs.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onclick={onOpenLauncher}
-          aria-label="Open quick command launcher"
-          class="surface-card hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0 active:scale-[0.97]"
-        >
-          <Command class="w-3.5 h-3.5" aria-hidden="true" />
-          <kbd class="font-mono-tabular text-[11px]">⌘K</kbd>
+          <span>Check Readiness ({filteredSpecs.length})</span>
         </button>
 
         <button
@@ -703,7 +697,7 @@
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="text-sm font-medium text-[var(--text-primary)]">
-          Batch Pre-Flight Result across {batchSummary.total} filtered brokers
+          Readiness check across {batchSummary.total} filtered brokers
         </div>
         <button
           type="button"

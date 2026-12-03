@@ -16,6 +16,7 @@
     AuditEntry,
     BrokerRecord,
     BrokerSpec,
+    EvidenceKind,
     EvidenceOrigin,
     Jurisdiction,
     LedgerVerificationResult,
@@ -40,6 +41,7 @@
   import { caseMarks } from '../lib/case-marks';
   import { parseBrokerReply, replySupportsRemoval, type ParsedReply } from '../lib/response-parser';
   import { sha256Hex } from '../lib/crypto';
+  import { formatDateLocal, formatDue, formatRelative } from '../lib/format-date';
   import { sanitizeEvidenceDataUrl } from '../lib/sanitize';
   import { focusTrap } from '../lib/focus-trap';
   import StatusIndicator from './StatusIndicator.svelte';
@@ -102,6 +104,7 @@
   let copiedNotice = $state(false);
   let actionError = $state<string | null>(null);
   let actionSuccess = $state<string | null>(null);
+  const now = Date.now();
 
   // --- Custom broker management (edit / delete) --------------------------------
   const isCustom = $derived(spec.spec_status === 'custom');
@@ -331,8 +334,25 @@
     }
   }
 
-  async function handleCopyNotice() {
-    try {
+  /** Display copy for evidence kinds; stored values stay untouched. */
+  function prettyEvidenceKind(kind: EvidenceKind): string {
+    switch (kind) {
+      case 'after_submit':
+        return 'Removal proof';
+      case 'scan_found':
+        return 'Found on site';
+      case 'scan_not_found':
+        return 'Not found';
+      case 'abort_note':
+        return 'Step skipped';
+      case 'broker_reply':
+        return 'Broker reply';
+      default:
+        return 'Recheck';
+    }
+  }
+
+  async function handleCopyNotice() {    try {
       await navigator.clipboard.writeText(`${notice.subject}\n\n${notice.body}`);
       copiedNotice = true;
       setTimeout(() => {
@@ -486,10 +506,8 @@
     <div class="surface-card rounded-lg p-5">
       <h2 class="text-base font-semibold text-[var(--text-primary)]">Evidence-gated confirmation</h2>
       <p class="mt-1 text-xs text-[var(--text-secondary)]">
-        GhostLedger strictly refuses to mark a broker as
-        <code class="font-mono-tabular">confirmed_removed</code> unless an
-        <code class="font-mono-tabular">after_submit</code> proof with a valid SHA-256 digest is
-        stored locally.
+        GhostLedger will not mark a broker as removed until a removal proof with a valid SHA-256
+        digest is stored locally.
       </p>
 
       <div class="mt-4 space-y-2 text-xs text-[var(--text-secondary)]">
@@ -497,14 +515,16 @@
           <span>Submitted at</span>
           <span class="font-mono-tabular text-[var(--text-primary)]">
             {record.submitted_at
-              ? new Date(record.submitted_at).toISOString().slice(0, 16).replace('T', ' ')
+              ? `${formatDateLocal(record.submitted_at)} · ${formatRelative(now, record.submitted_at)}`
               : '—'}
           </span>
         </div>
         <div class="flex justify-between">
           <span>Recheck due</span>
           <span class="font-mono-tabular text-[var(--text-primary)]">
-            {record.recheck_due ? new Date(record.recheck_due).toISOString().slice(0, 10) : '—'}
+            {record.recheck_due
+              ? `${formatDateLocal(record.recheck_due)} · ${formatDue(now, record.recheck_due)}`
+              : '—'}
           </span>
         </div>
         <div class="flex justify-between">
@@ -532,7 +552,7 @@
               ? 'text-[var(--success-text)]'
               : 'text-[var(--warning-text)]'}"
           >
-            {validConfirmationEvidence ? 'Verified SHA-256 on disk' : 'Required before confirm'}
+            {validConfirmationEvidence ? 'Verified proof on disk' : 'Required before confirm'}
           </span>
         </div>
       </div>
@@ -667,15 +687,16 @@
                   <div class="mt-1.5 truncate text-[10px] text-[var(--text-muted)]">
                     {side.item ? EVIDENCE_ORIGIN_LABELS[side.item.origin] : ''}
                   </div>
-                  <div class="mt-1.5 truncate font-mono-tabular text-[10px] text-[var(--text-muted)]">
-                    {side.item
-                      ? `sha256: ${side.item.sha256}`
-                      : '—'}
-                  </div>
+                  {#if side.item}
+                    <details class="mt-1.5 text-[10px] text-[var(--text-muted)]">
+                      <summary class="cursor-pointer select-none hover:text-[var(--text-secondary)]">
+                        Technical details
+                      </summary>
+                      <div class="mt-0.5 break-all font-mono-tabular">sha256: {side.item.sha256}</div>
+                    </details>
+                  {/if}
                   <div class="truncate text-[10px] text-[var(--text-muted)]">
-                    {side.item
-                      ? new Date(side.item.taken_at).toISOString().slice(0, 16).replace('T', ' ')
-                      : ''}
+                    {side.item ? formatRelative(now, side.item.taken_at) : ''}
                   </div>
                 </div>
               {/each}
@@ -706,14 +727,17 @@
               </button>
             {/if}
             <div class="mt-2.5 text-xs font-medium text-[var(--text-primary)]">
-              {item.kind} · {new Date(item.taken_at).toISOString().slice(0, 16).replace('T', ' ')}
+              {prettyEvidenceKind(item.kind)} · {formatRelative(now, item.taken_at)}
             </div>
             <div class="mt-1 text-[11px] text-[var(--text-muted)]">
               {EVIDENCE_ORIGIN_LABELS[item.origin]}
             </div>
-            <div class="mt-1 truncate font-mono-tabular text-[11px] text-[var(--text-muted)]">
-              sha256: {item.sha256}
-            </div>
+            <details class="mt-1 text-[11px] text-[var(--text-muted)]">
+              <summary class="cursor-pointer select-none hover:text-[var(--text-secondary)]">
+                Technical details
+              </summary>
+              <div class="mt-0.5 break-all font-mono-tabular">sha256: {item.sha256}</div>
+            </details>
           </article>
         {/each}
       </div>
@@ -727,8 +751,8 @@
           Statutory Legal Notice &amp; PDF Dossier
         </h2>
         <p class="mt-1 text-xs text-[var(--text-secondary)]">
-          Pure client-side template generator + `%PDF-1.4` dossier export for overdue or reappeared
-          records.
+          Generate and download a PDF dossier for overdue or reappeared records. Everything is built
+          in your browser.
         </p>
       </div>
 
@@ -741,6 +765,16 @@
         >
           <ExternalLink class="w-3.5 h-3.5" aria-hidden="true" />
           <span>Open opt-out portal</span>
+        </a>
+
+        <a
+          href={spec.search_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.97]"
+        >
+          <ExternalLink class="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Open live search</span>
         </a>
 
         <button
@@ -861,9 +895,12 @@
         {#if replyParsed.signals.length > 0}
           <div class="mt-1 text-[var(--text-muted)]">Signals: {replyParsed.signals.join(', ')}</div>
         {/if}
-        <div class="mt-1 truncate font-mono-tabular text-[var(--text-muted)]">
-          sha256: {replySha}
-        </div>
+        <details class="mt-1 text-[11px] text-[var(--text-muted)]">
+          <summary class="cursor-pointer select-none hover:text-[var(--text-secondary)]">
+            Technical details
+          </summary>
+          <div class="mt-0.5 break-all font-mono-tabular">sha256: {replySha}</div>
+        </details>
         {#if replySupportsRemoval(replyParsed.outcome)}
           <p class="mt-2 text-[var(--text-secondary)]">
             This reads like a removal statement. Confirming removal still requires the

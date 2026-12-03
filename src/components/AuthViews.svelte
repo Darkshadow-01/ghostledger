@@ -46,6 +46,7 @@
     onAuthenticated,
     onSignOutServer,
     onOpenLegal,
+    onLoadDemo,
   }: {
     activeServerEmail?: string;
     initialResetToken?: string | null;
@@ -54,7 +55,22 @@
     onAuthenticated: (session: UnlockedSession) => void;
     onSignOutServer: () => Promise<void>;
     onOpenLegal: (tab: LegalTab) => void;
+    /** Present only in opt-in demo builds. */
+    onLoadDemo?: () => Promise<void>;
   } = $props();
+
+  const DEMO_MODE = import.meta.env?.VITE_DEMO_MODE === '1';
+  let demoBusy = $state(false);
+
+  async function handleLoadDemo() {
+    if (!onLoadDemo || demoBusy) return;
+    demoBusy = true;
+    try {
+      await onLoadDemo();
+    } finally {
+      demoBusy = false;
+    }
+  }
 
   function formatCountdown(seconds: number): string {
     const safe = Math.max(0, seconds);
@@ -860,6 +876,17 @@
               >
                 {busy ? 'Verifying & decrypting...' : 'Sign in'}
               </button>
+
+              {#if DEMO_MODE && onLoadDemo}
+                <button
+                  type="button"
+                  onclick={() => void handleLoadDemo()}
+                  disabled={demoBusy}
+                  class="mt-3 w-full min-h-[44px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-2.5 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 transition-colors active:scale-[0.985]"
+                >
+                  {demoBusy ? 'Seeding demo vault...' : 'Load Demo (Sherry Verma)'}
+                </button>
+              {/if}
 
               <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4 text-xs">
                 <button

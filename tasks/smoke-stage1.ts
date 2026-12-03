@@ -127,7 +127,8 @@ async function main(): Promise<void> {
     step('dashboard: risk score card renders, unverified/retired toggle defaults OFF');
     const riskCard = page.locator('section[aria-label="Exposure risk score"]');
     await riskCard.waitFor();
-    await riskCard.getByText('Unified Exposure Risk Score').waitFor();
+    await riskCard.getByText('Exposure Risk Score').waitFor();
+    await riskCard.getByText('Technical details').click();
     await riskCard.getByText('4×A', { exact: false }).waitFor(); // RISK_FORMULA present
     const toggle = page.locator('button[aria-pressed]:has-text("unverified & retired")');
     await toggle.waitFor();
@@ -196,8 +197,8 @@ async function main(): Promise<void> {
     await page.locator('section[aria-label="Exposure risk score"]').waitFor({ timeout: 15_000 });
 
     // --- 5. guided batch sweep ---------------------------------------------------
-    step('Batch Pre-Flight -> guided sweep shows "Broker 1 of N · next: X"');
-    await page.locator('button:has-text("Batch Pre-Flight")').click();
+    step('Check Readiness -> guided sweep shows "Broker 1 of N · next: X"');
+    await page.locator('button:has-text("Check Readiness")').click();
     await page.locator('section[aria-label="Batch pre-flight summary"]').waitFor();
     const startBtn = page.locator('button:has-text("Start guided sweep")');
     await startBtn.waitFor();

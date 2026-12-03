@@ -153,7 +153,7 @@ async function main(): Promise<void> {
     const header = page.locator('h1:text-is("' + BROKER_NAME + '")');
     await header.waitFor({ timeout: 15_000 });
     // Subtitle element also carries category/URL text — substring match is enough.
-    await page.getByText('Custom broker', { exact: false }).first().waitFor();
+    await page.getByText(/Custom ·/).first().waitFor();
     await page.locator('[data-testid="custom-broker-manage"]').waitFor();
 
     // --- 3. ⌘K finds the custom broker and navigates to it ----------------------

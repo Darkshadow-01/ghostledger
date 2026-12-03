@@ -8,6 +8,7 @@
     LedgerVerificationResult,
   } from '../types/ghostledger';
   import { resolveBrokerName } from '../lib/brokers';
+  import { formatDateLocal } from '../lib/format-date';
   import { caseMarks } from '../lib/case-marks';
   import CaseMarks from './CaseMarks.svelte';
 
@@ -52,8 +53,7 @@
   );
 
   const actionLabel = (action: string): string => action.replace(/_/g, ' ');
-  const stamp = (ms: number): string =>
-    new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+  const stamp = (ms: number): string => formatDateLocal(ms);
 </script>
 
 <div class="case-file space-y-6">

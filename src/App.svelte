@@ -184,16 +184,37 @@
     theme = next ?? (theme === 'dark' ? 'light' : 'dark');
   }
 
+  let demoIdentifiers = $state<string[] | null>(null);
+
+  async function handleLoadDemo() {
+    // Compile-time gate: without the flag, Rollup drops the seed chunk from the build.
+    if (import.meta.env?.VITE_DEMO_MODE !== '1') return;
+    const { buildDemoSession, DEMO_IDENTIFIERS } = await import('./lib/demo');
+    session = await buildDemoSession();
+    activeServerEmail = session.email;
+    demoIdentifiers = [...DEMO_IDENTIFIERS];
+    activeRoute = 'dashboard';
+    activeBanner = null;
+  }
+
+  /** Demo vaults are seeded, not server-backed: refuse writes instead of failing a fetch. */
+  function isDemoWriteBlocked(): boolean {
+    if (!demoIdentifiers) return false;
+    activeBanner = 'Demo data is read-only. Load the live app to change anything.';
+    return true;
+  }
+
   async function handleReverifyLedger() {
     if (!session) return;
     ledgerStatus = await verifyLedgerChain(session.vault.audit_log);
   }
 
   async function handleLockVault() {
-    await signoutOnServer();
+    if (!demoIdentifiers) await signoutOnServer();
     if (session) zeroSession(session);
     session = null;
     activeServerEmail = undefined;
+    demoIdentifiers = null;
     activeBanner = null;
     pauseState = null;
     // A locked vault cannot resume a sweep; stale queue must not hijack the next flow.
@@ -264,6 +285,7 @@
     jurisdiction: 'ccpa' | 'gdpr' | 'pdpa';
     recheck_days: number;
   }): Promise<void> {
+    if (isDemoWriteBlocked()) return;
     if (!session) return;
     const updated = await addCustomBroker(session, input);
     session = updated;
@@ -277,11 +299,13 @@
     jurisdiction: 'ccpa' | 'gdpr' | 'pdpa';
     recheck_days: number;
   }): Promise<void> {
+    if (isDemoWriteBlocked()) return;
     if (!session) return;
     session = await updateCustomBroker(session, { id: selectedSpec.id, ...input });
   }
 
   async function handleDeleteCustomBroker(confirmationText: string): Promise<void> {
+    if (isDemoWriteBlocked()) return;
     if (!session) return;
     session = await deleteCustomBroker(session, { id: selectedSpec.id, confirmationText });
     activeRoute = 'dashboard';
@@ -299,6 +323,11 @@
       return;
     }
     if (recheckPrefsLoaded) return;
+    if (demoIdentifiers) {
+      // Demo vault is not server-backed; skip the cookie-gated preference read.
+      recheckPrefsLoaded = true;
+      return;
+    }
     recheckPrefsLoaded = true;
     void getRecheckAlertsOnServer()
       .then((r) => {
@@ -308,6 +337,7 @@
   });
 
   async function handleSetRecheckAlerts(enabled: boolean): Promise<void> {
+    if (isDemoWriteBlocked()) return;
     if (!session) return;
     // Pushes the flag plus the bare nextRecheckAt integer in one vault sync —
     // enabling while already overdue schedules immediately.
@@ -321,6 +351,7 @@
     password: string,
     confirmationText: string
   ): Promise<void> {
+    if (isDemoWriteBlocked()) return;
     if (!session) return;
     // Throws (bad password / invalid archive) without touching the session;
     // on success the whole session reference is swapped to the restored vault.
@@ -412,6 +443,7 @@
     profileUrl: string,
     evidence: { fileName: string; mimeType: string; dataUrl: string; origin: EvidenceOrigin }
   ) {
+    if (isDemoWriteBlocked()) return;
     if (!session || !pauseState) return;
     const rec = session.vault.records[pauseState.brokerId];
     const spec = getSpec(pauseState.brokerId);
@@ -455,6 +487,7 @@
     profileUrl: string,
     evidence: { fileName: string; mimeType: string; dataUrl: string; origin: EvidenceOrigin }
   ) {
+    if (isDemoWriteBlocked()) return;
     if (!session || !pauseState) return;
     const spec = getSpec(pauseState.brokerId);
     if (!spec) return;
@@ -482,6 +515,7 @@
   }
 
   async function handleAbortGate(reason: string) {
+    if (isDemoWriteBlocked()) return;
     if (!session || !pauseState) {
       pauseState = null;
       sweepQueue = [];
@@ -508,6 +542,7 @@
     dataUrl: string;
     origin: EvidenceOrigin;
   }) {
+    if (isDemoWriteBlocked()) return;
     if (!session) return;
     const spec = getSpec(selectedBrokerId);
     const updated = await mutateBrokerState(session, {
@@ -533,6 +568,7 @@
     dataUrl: string;
     note: string;
   }) {
+    if (isDemoWriteBlocked()) return;
     if (!session) return;
     const spec = getSpec(selectedBrokerId);
     const updated = await mutateBrokerState(session, {
@@ -554,6 +590,7 @@
   }
 
   async function handleConfirmRemoved() {
+    if (isDemoWriteBlocked()) return;
     if (!session) return;
     const spec = getSpec(selectedBrokerId);
     const updated = await mutateBrokerState(session, {
@@ -565,6 +602,7 @@
   }
 
   async function handleSimulateOverdue() {
+    if (isDemoWriteBlocked()) return;
     if (!session) return;
     const spec = getSpec(selectedBrokerId);
     const pastDue = Date.now() - 2 * 24 * 60 * 60 * 1000;
@@ -585,11 +623,13 @@
   }
 
   async function handleSaveProfile(profile: UserProfile) {
+    if (isDemoWriteBlocked()) return;
     if (!session) return;
     session = await saveProfileInVault(session, profile);
   }
 
   async function handleCompleteOnboarding(profile: UserProfile) {
+    if (isDemoWriteBlocked()) return;
     if (!session) return;
     session = await saveProfileInVault(session, profile);
     activeRoute = 'dashboard';
@@ -615,6 +655,7 @@
       activeServerEmail = undefined;
     }}
     onOpenLegal={openLegal}
+    onLoadDemo={handleLoadDemo}
   />
 {:else if !hasProfile}
   <ProfileOnboardingView
@@ -641,6 +682,24 @@
     />
 
     <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 pb-24 sm:px-6 md:pb-8">
+      {#if demoIdentifiers}
+        <div
+          role="status"
+          class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-accent)] bg-[var(--bg-tint)] px-4 py-3 text-xs text-[var(--text-secondary)]"
+        >
+          <div class="space-y-1">
+            <div class="font-semibold text-[var(--text-primary)]">Demo data · not live</div>
+            <div class="text-[var(--text-muted)]">{demoIdentifiers.join(' · ')}</div>
+          </div>
+          <button
+            type="button"
+            onclick={() => void handleLoadDemo()}
+            class="inline-flex min-h-[32px] items-center rounded-md border border-[var(--border-strong)] px-3 py-1 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+          >
+            Reset demo
+          </button>
+        </div>
+      {/if}
       {#if activeRoute === 'dashboard'}
         <DashboardView
           records={session.vault.records}
@@ -666,9 +725,6 @@
           onGoToLedger={() => {
             activeRoute = 'ledger';
           }}
-          onOpenLauncher={() => {
-            launcherOpen = true;
-          }}
           onAddCustomBroker={handleAddCustomBroker}
         />
       {:else if activeRoute === 'exposure'}
@@ -678,6 +734,7 @@
           records={session.vault.records}
           specs={effectiveSpecs}
           onSaveExposure={async (nextExposure, action, summary) => {
+            if (isDemoWriteBlocked()) return;
             if (!session) return;
             session = await saveExposureInVault(session, nextExposure, action, summary);
           }}
