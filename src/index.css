@@ -13,6 +13,10 @@
   --border-strong: rgba(67, 56, 202, 0.2);
   --border-accent: rgba(67, 56, 202, 0.22);
   --border-specular: rgba(255, 255, 255, 0.95);
+  /* Legacy aliases used by the custom-broker forms; kept so both themes resolve. */
+  --border: var(--border-strong);
+  --bg-input: var(--bg-surface);
+  --accent: var(--accent-primary);
   --ambient-glow: rgba(79, 70, 229, 0.085);
   --text-primary: #111322;
   --text-secondary: #475069;
@@ -51,6 +55,9 @@
   --border-strong: rgba(255, 255, 255, 0.16);
   --border-accent: rgba(129, 140, 248, 0.26);
   --border-specular: rgba(255, 255, 255, 0.11);
+  --border: var(--border-strong);
+  --bg-input: var(--bg-surface);
+  --accent: var(--accent-primary);
   --ambient-glow: rgba(99, 102, 241, 0.105);
   --text-primary: #f8fafc;
   --text-secondary: #a1a8bd;

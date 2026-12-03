@@ -21,7 +21,7 @@
     LedgerVerificationResult,
     UserProfile,
   } from '../types/ghostledger';
-  import { CATEGORY_LABELS, FAMILY_LABELS, familyOf } from '../lib/brokers';
+  import { CATEGORY_LABELS, FAMILY_LABELS, familyOf, specStatusLabel } from '../lib/brokers';
   import { runBatchPreFlight, type BatchPreflightSummary } from '../lib/preflight';
   import { isRecheckDue } from '../lib/state-machine';
   import { caseMarks } from '../lib/case-marks';
@@ -817,13 +817,7 @@
                       {:else}
                         <Clock class="w-3.5 h-3.5" aria-hidden="true" />
                       {/if}
-                      <span
-                        >{spec.spec_status === 'retired'
-                          ? 'Retired'
-                          : isVerified
-                            ? 'Verified'
-                            : 'Pending Inspection'}</span
-                      >
+                      <span>{specStatusLabel(spec.spec_status)}</span>
                     </span>
                     <span class="mx-1.5 text-[var(--text-muted)]">·</span>
                     <span class="text-[var(--text-secondary)]">{flowLabel(spec)}</span>
@@ -885,11 +879,7 @@
                     {spec.name}
                   </h3>
                   <p class="mt-0.5 text-xs text-[var(--text-muted)]">
-                    {spec.spec_status === 'retired'
-                      ? 'Retired'
-                      : isVerified
-                        ? 'Verified'
-                        : 'Pending Inspection'} · {flowLabel(spec)} ·
+                    {specStatusLabel(spec.spec_status)} · {flowLabel(spec)} ·
                     {rec.evidence.length} proof
                   </p>
                   <div class="mt-1.5">

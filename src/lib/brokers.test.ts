@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { BrokerCategory, FlowType } from '../types/ghostledger';
-import { BROKER_SPECS, familyOf } from './brokers';
+import { BROKER_SPECS, countByCategory, familyOf, specStatusLabel } from './brokers';
 import { SPEC_KEYS } from '../../extension/specs.js';
 
 const CATEGORIES: readonly BrokerCategory[] = [
@@ -131,5 +131,57 @@ describe('catalogue freshness', () => {
         `${spec.id}: last_verified ${spec.last_verified} is older than ${STALE_AFTER_DAYS} days — re-run npm run catalog:verify`
       );
     }
+  });
+});
+
+describe('specStatusLabel', () => {
+  it('names every status in plain language', () => {
+    assert.equal(specStatusLabel('verified'), 'Verified');
+    assert.equal(specStatusLabel('custom'), 'Custom');
+    assert.equal(specStatusLabel('retired'), 'Retired');
+    assert.equal(specStatusLabel('pending_inspection'), 'Pending inspection');
+  });
+});
+
+describe('countByCategory', () => {
+  const base = {
+    category: 'people_search' as const,
+    region: 'US',
+    url_base: 'https://example.com',
+    search_url: 'https://example.com/search',
+    opt_out_url: 'https://example.com/opt-out',
+    flow_type: 'web_form' as const,
+    recheck_days: 90,
+    requires_captcha: false,
+    requires_email_verification: false,
+    required_fields: [] as [],
+    notes: '',
+  };
+  const specs = [
+    { ...base, id: 'a', name: 'A', spec_status: 'verified' as const },
+    { ...base, id: 'b', name: 'B', spec_status: 'custom' as const, category: 'reverse_phone' as const },
+    { ...base, id: 'c', name: 'C', spec_status: 'retired' as const },
+    { ...base, id: 'd', name: 'D', spec_status: 'pending_inspection' as const },
+  ];
+
+  it('counts the same list the Cases table shows: verified plus custom', () => {
+    const counts = countByCategory(specs);
+    assert.equal(counts.people_search, 1);
+    assert.equal(counts.reverse_phone, 1);
+    assert.equal(
+      Object.values(counts).reduce((sum, n) => sum + n, 0),
+      2
+    );
+  });
+
+  it('sums to the tracked count for the real catalog', () => {
+    const counts = countByCategory(BROKER_SPECS);
+    const tracked = BROKER_SPECS.filter(
+      (s) => s.spec_status === 'verified' || s.spec_status === 'custom'
+    ).length;
+    assert.equal(
+      Object.values(counts).reduce((sum, n) => sum + n, 0),
+      tracked
+    );
   });
 });

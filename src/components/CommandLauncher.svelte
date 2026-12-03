@@ -12,7 +12,7 @@
     Sun,
   } from 'lucide-svelte';
   import type { BrokerRecord, BrokerSpec } from '../types/ghostledger';
-  import { CATEGORY_LABELS } from '../lib/brokers';
+  import { CATEGORY_LABELS, specStatusLabel } from '../lib/brokers';
   import { formatStateLabel } from '../lib/state-machine';
   import type { ActiveRoute } from '../lib/routes';
   import { focusTrap } from '../lib/focus-trap';
@@ -142,12 +142,7 @@
       const rec = records[spec.id];
       const stateLabel = rec ? formatStateLabel(rec.state) : 'Not scanned';
       const catLabel = CATEGORY_LABELS[spec.category];
-      const specLabel =
-        spec.spec_status === 'verified'
-          ? 'Verified'
-          : spec.spec_status === 'custom'
-            ? 'Custom'
-            : 'Pending Inspection';
+      const specLabel = specStatusLabel(spec.spec_status);
       brokerItems.push({
         id: `broker-open-${spec.id}`,
         section: 'Brokers',

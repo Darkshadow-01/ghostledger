@@ -21,7 +21,7 @@
     LedgerVerificationResult,
     UserProfile,
   } from '../types/ghostledger';
-  import { CATEGORY_LABELS, collectRequiredFields } from '../lib/brokers';
+  import { CATEGORY_LABELS, collectRequiredFields, specStatusLabel } from '../lib/brokers';
   import { runPreFlight } from '../lib/preflight';
   import {
     buildEscalationMailto,
@@ -374,13 +374,7 @@
         </h1>
         <p class="mt-1 text-xs text-[var(--text-muted)]">
           {CATEGORY_LABELS[spec.category]} ·
-          {spec.spec_status === 'verified'
-            ? 'Verified spec'
-            : spec.spec_status === 'custom'
-              ? 'Custom broker'
-              : spec.spec_status === 'retired'
-                ? 'Retired spec'
-                : 'Pending inspection'} ·
+          {specStatusLabel(spec.spec_status)} ·
           {spec.opt_out_url} · Recheck every {spec.recheck_days} days
         </p>
         <p class="mt-1.5 text-xs text-[var(--text-secondary)]">{spec.notes}</p>

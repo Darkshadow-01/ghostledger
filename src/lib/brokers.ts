@@ -915,3 +915,45 @@ export function validateBrokerSpec(spec: BrokerSpec | undefined): spec is Broker
 export function collectRequiredFields(spec: BrokerSpec): string[] {
   return Array.from(new Set<string>(spec.required_fields));
 }
+
+/** Display copy for a spec's verification status. One source for every view. */
+export function specStatusLabel(status: SpecVerificationStatus): string {
+  switch (status) {
+    case 'verified':
+      return 'Verified';
+    case 'custom':
+      return 'Custom';
+    case 'retired':
+      return 'Retired';
+    case 'pending_inspection':
+      return 'Pending inspection';
+  }
+}
+
+/**
+ * Category counts over the same list the Cases table tracks: verified plus the
+ * user's own brokers. Pending-inspection and retired rows are not removal work and
+ * must not inflate the totals.
+ */
+export function countByCategory(specs: readonly BrokerSpec[]): Record<BrokerCategory, number> {
+  const counts: Record<BrokerCategory, number> = {
+    people_search: 0,
+    reverse_phone: 0,
+    public_records: 0,
+    identity_social: 0,
+    social_platform: 0,
+    search_engine: 0,
+  };
+  for (const spec of specs) {
+    if (spec.spec_status === 'verified' || spec.spec_status === 'custom') {
+      counts[spec.category] += 1;
+    }
+  }
+  return counts;
+}
+
+/** Case-file label for a broker id: custom brokers included, unknown ids unchanged. */
+export function resolveBrokerName(specs: readonly BrokerSpec[], id: string | null): string {
+  if (!id) return 'Vault';
+  return specs.find((spec) => spec.id === id)?.name ?? getBrokerSpec(id)?.name ?? id;
+}

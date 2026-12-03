@@ -14,10 +14,11 @@
   import type {
     BrokerCategory,
     BrokerRecord,
+    BrokerSpec,
     ExposureVisibility,
     VaultExposureState,
   } from '../types/ghostledger';
-  import { BROKER_SPECS, CATEGORY_LABELS } from '../lib/brokers';
+  import { BROKER_SPECS, CATEGORY_LABELS, countByCategory } from '../lib/brokers';
   import { computeRiskScore, RISK_BANDS, RISK_FORMULA, RISK_HONESTY_NOTE } from '../lib/risk-score';
   import {
     HIBP_OPT_OUT_URL,
@@ -42,12 +43,14 @@
     accountEmail,
     exposure,
     records,
+    specs = BROKER_SPECS,
     onSaveExposure,
     onOpenCatalogCategory,
   }: {
     accountEmail: string;
     exposure: VaultExposureState;
     records: Record<string, BrokerRecord>;
+    specs?: BrokerSpec[];
     onSaveExposure: (
       next: VaultExposureState,
       action: 'exposure_updated' | 'exposure_suppressed',
@@ -81,20 +84,10 @@
     selectedTier = exposure.visibility;
   });
 
-  const categoryCounts = $derived.by(() => {
-    const counts: Record<BrokerCategory, number> = {
-      people_search: 0,
-      reverse_phone: 0,
-      public_records: 0,
-      identity_social: 0,
-      social_platform: 0,
-      search_engine: 0,
-    };
-    for (const spec of BROKER_SPECS) {
-      counts[spec.category] += 1;
-    }
-    return counts;
-  });
+  const categoryCounts = $derived(countByCategory(specs));
+  const trackedTotal = $derived(
+    Object.values(categoryCounts).reduce((sum, count) => sum + count, 0)
+  );
 
   function formatDateUtc(ts: number): string {
     return new Date(ts).toISOString().slice(0, 10);
@@ -267,7 +260,7 @@
         Exposure Finder
       </h1>
       <p class="mt-1 text-sm text-[var(--text-secondary)]">
-        Stateless Have I Been Pwned breach check · Two-tier visibility &amp; {BROKER_SPECS.length}-site
+        Stateless Have I Been Pwned breach check · Two-tier visibility &amp; {trackedTotal}-site
         removal catalog
       </p>
     </div>
@@ -318,7 +311,7 @@
   <section aria-label="Jump to catalog categories" class="surface-card rounded-lg p-4 space-y-2.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-xs font-semibold text-[var(--text-primary)]">
-        Where your information lives ({BROKER_SPECS.length} tracked sites)
+        Where your information lives ({trackedTotal} tracked sites)
       </h2>
       <span class="text-xs text-[var(--text-muted)]">
         Select a category to filter the removal catalog

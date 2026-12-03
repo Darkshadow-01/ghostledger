@@ -676,6 +676,7 @@
           accountEmail={session.email}
           exposure={normalizeExposureState(session.vault.exposure)}
           records={session.vault.records}
+          specs={effectiveSpecs}
           onSaveExposure={async (nextExposure, action, summary) => {
             if (!session) return;
             session = await saveExposureInVault(session, nextExposure, action, summary);
@@ -707,6 +708,7 @@
         <LedgerView
           entries={session.vault.audit_log}
           records={session.vault.records}
+          specs={effectiveSpecs}
           verification={ledgerStatus}
           onReverify={handleReverifyLedger}
         />

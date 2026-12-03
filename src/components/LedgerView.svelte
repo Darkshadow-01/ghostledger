@@ -4,20 +4,23 @@
   import type {
     AuditEntry,
     BrokerRecord,
+    BrokerSpec,
     LedgerVerificationResult,
   } from '../types/ghostledger';
-  import { BROKER_SPECS } from '../lib/brokers';
+  import { resolveBrokerName } from '../lib/brokers';
   import { caseMarks } from '../lib/case-marks';
   import CaseMarks from './CaseMarks.svelte';
 
   let {
     entries,
     records,
+    specs,
     verification,
     onReverify,
   }: {
     entries: AuditEntry[];
     records: Record<string, BrokerRecord>;
+    specs: BrokerSpec[];
     verification: LedgerVerificationResult;
     onReverify: () => Promise<void>;
   } = $props();
@@ -32,9 +35,7 @@
     }, 650);
   }
 
-  const specNames = new Map(BROKER_SPECS.map((spec) => [spec.id, spec.name]));
-  const brokerName = (id: string | null): string =>
-    id ? (specNames.get(id) ?? id) : 'Vault';
+  const brokerName = (id: string | null): string => resolveBrokerName(specs, id);
 
   /** Oldest first: a case file reads like a story, not a feed. */
   const chronology = $derived(entries.slice());

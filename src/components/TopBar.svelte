@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Lock, Moon, Search, Sun } from 'lucide-svelte';
-  import type { ActiveRoute } from '../lib/routes';
+  import { NAV_ITEMS, type ActiveRoute } from '../lib/routes';
 
   let {
     activeRoute,
@@ -17,14 +17,6 @@
     onNavigate: (route: ActiveRoute) => void;
     onLockVault: () => void;
   } = $props();
-
-  // The four user journeys, in the order a case moves through them.
-  const navItems: Array<{ id: ActiveRoute; label: string }> = [
-    { id: 'exposure', label: 'Exposure' },
-    { id: 'dashboard', label: 'Cases' },
-    { id: 'ledger', label: 'Proof' },
-    { id: 'profile', label: 'Vault' },
-  ];
 </script>
 
 <header
@@ -40,7 +32,7 @@
     </button>
 
     <nav aria-label="Primary navigation" class="hidden md:flex h-full items-center gap-6">
-      {#each navItems as item (item.id)}
+      {#each NAV_ITEMS as item (item.id)}
         {@const isCurrent =
           activeRoute === item.id || (activeRoute === 'detail' && item.id === 'dashboard')}
         <button
