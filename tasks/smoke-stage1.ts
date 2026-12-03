@@ -112,6 +112,13 @@ async function main(): Promise<void> {
     await page
       .locator('label:has-text("I have stored this recovery key") input[type="checkbox"]')
       .check();
+    // The recovery step back-checks one random segment of the key.
+    const segments = await page
+      .locator('[data-testid="one-time-recovery-key"] div.select-all span')
+      .allInnerTexts();
+    const prompt = await page.locator('label[for="recovery-backcheck"]').innerText();
+    const segmentIndex = Number(prompt.match(/segment (\d+)/)?.[1] ?? 0);
+    await page.locator('#recovery-backcheck').fill(segments[segmentIndex] ?? '');
     await page.locator('button:has-text("Continue to GhostLedger")').click();
 
     await page.locator('#onboard-fn').waitFor();
@@ -153,7 +160,7 @@ async function main(): Promise<void> {
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false', 'toggle must switch back OFF');
 
     // alias persisted through onboarding -> visible in Data Profile pane
-    await page.locator('button:has-text("Profile & Vault")').click();
+    await page.locator('nav[aria-label="Primary navigation"] button:has-text("Vault")').click();
     await page.getByText('Smoke Alias').first().waitFor();
 
     // --- 3. Profile -> Security: TOTP MFA, sessions, auto-lock -------------------
