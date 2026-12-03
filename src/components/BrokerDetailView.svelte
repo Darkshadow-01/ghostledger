@@ -2,11 +2,7 @@
   import { fly } from 'svelte/transition';
   import {
     ArrowLeft,
-    Check,
     CheckCircle2,
-    Copy,
-    ExternalLink,
-    FileText,
     Play,
     RefreshCw,
     ShieldCheck,
@@ -37,13 +33,14 @@
   } from '../lib/evidence-helper';
   import { isRecheckDue, validateConfirmationEvidence } from '../lib/state-machine';
   import { caseMarks } from '../lib/case-marks';
-  import { parseBrokerReply, replySupportsRemoval, type ParsedReply } from '../lib/response-parser';
-  import { sha256Hex } from '../lib/crypto';
   import { formatDateLocal, formatDue, formatRelative } from '../lib/format-date';
   import { focusTrap } from '../lib/focus-trap';
   import StatusIndicator from './StatusIndicator.svelte';
   import CaseMarks from './CaseMarks.svelte';
   import EvidenceGallery from './EvidenceGallery.svelte';
+  import LegalNoticePanel from './LegalNoticePanel.svelte';
+  import ReplyAnalyser from './ReplyAnalyser.svelte';
+  import CustomBrokerEditor from './CustomBrokerEditor.svelte';
 
   const STEP_LABELS = ['Scanned', 'Exposure', 'Submitted', 'Confirmed'];
 
@@ -106,63 +103,6 @@
 
   // --- Custom broker management (edit / delete) --------------------------------
   const isCustom = $derived(spec.spec_status === 'custom');
-  let editName = $state('');
-  let editUrl = $state('');
-  let editJurisdiction = $state<'ccpa' | 'gdpr' | 'pdpa'>('ccpa');
-  let editRecheck = $state(90);
-  let manageBusy = $state(false);
-  let manageError = $state<string | null>(null);
-  let manageSuccess = $state<string | null>(null);
-  let deleteConfirm = $state('');
-
-  // Prefill the edit form whenever the viewed broker changes (the component
-  // instance is reused across broker navigations).
-  $effect(() => {
-    if (!isCustom) return;
-    editName = spec.name;
-    editUrl = spec.opt_out_url;
-    editJurisdiction = spec.jurisdiction ?? 'ccpa';
-    editRecheck = spec.recheck_days;
-    deleteConfirm = '';
-    manageError = null;
-    manageSuccess = null;
-  });
-
-  async function handleEditSubmit(e: Event) {
-    e.preventDefault();
-    if (manageBusy) return;
-    manageError = null;
-    manageSuccess = null;
-    manageBusy = true;
-    try {
-      await onUpdateCustomBroker({
-        name: editName,
-        opt_out_url: editUrl,
-        jurisdiction: editJurisdiction,
-        recheck_days: Number(editRecheck),
-      });
-      manageSuccess = 'Custom broker updated.';
-    } catch (err) {
-      manageError = err instanceof Error ? err.message : String(err);
-    } finally {
-      manageBusy = false;
-    }
-  }
-
-  async function handleDeleteClick() {
-    if (deleteConfirm !== spec.name) return;
-    manageError = null;
-    manageSuccess = null;
-    manageBusy = true;
-    try {
-      // App navigates back to the Dashboard on success.
-      await onDeleteCustomBroker(deleteConfirm);
-    } catch (err) {
-      manageError = err instanceof Error ? err.message : String(err);
-      manageBusy = false;
-    }
-  }
-
   function activeStepIndex(state: BrokerRecord['state']): number {
     switch (state) {
       case 'not_scanned':
@@ -227,65 +167,6 @@
       actionSuccess = 'Marked confirmed_removed backed by SHA-256 verification evidence.';
     } catch (err) {
       actionError = err instanceof Error ? err.message : 'Unable to confirm removal.';
-    }
-  }
-
-  let replyText = $state('');
-  let replyParsed = $state<ParsedReply | null>(null);
-  let replySha = $state<string | null>(null);
-  let replyError = $state<string | null>(null);
-  let replyAttached = $state(false);
-
-  function textToDataUrl(text: string): string {
-    const bytes = new TextEncoder().encode(text);
-    let binary = '';
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return `data:text/plain;base64,${btoa(binary)}`;
-  }
-
-  async function handleAnalyseReply() {
-    replyError = null;
-    replyAttached = false;
-    const text = replyText.trim();
-    if (!text) {
-      replyParsed = null;
-      replySha = null;
-      return;
-    }
-    replyParsed = parseBrokerReply(text);
-    replySha = await sha256Hex(new TextEncoder().encode(text));
-  }
-
-  async function handleReplyFile(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    replyError = null;
-    replyAttached = false;
-    try {
-      replyText = await file.text();
-      await handleAnalyseReply();
-    } catch (err) {
-      replyError = err instanceof Error ? err.message : 'Could not read the reply file.';
-    } finally {
-      input.value = '';
-    }
-  }
-
-  async function handleAttachReply() {
-    const text = replyText.trim();
-    if (!text || !replyParsed || !replySha) return;
-    replyError = null;
-    try {
-      await onAttachBrokerReply({
-        fileName: `broker-reply-${spec.id}.txt`,
-        mimeType: 'text/plain',
-        dataUrl: textToDataUrl(text),
-        note: `Broker reply (${replyParsed.outcome}); sha256 ${replySha}`,
-      });
-      replyAttached = true;
-    } catch (err) {
-      replyError = err instanceof Error ? err.message : 'Could not attach the reply.';
     }
   }
 
@@ -602,184 +483,17 @@
     onPreview={(image) => (lightbox = image)}
   />
 
-  <section class="surface-card rounded-lg p-5">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h2 class="text-base font-semibold text-[var(--text-primary)]">
-          Statutory Legal Notice &amp; PDF Dossier
-        </h2>
-        <p class="mt-1 text-xs text-[var(--text-secondary)]">
-          Generate and download a PDF dossier for overdue or reappeared records. Everything is built
-          in your browser.
-        </p>
-      </div>
+  <LegalNoticePanel
+    {spec}
+    {notice}
+    {jurisdiction}
+    {copiedNotice}
+    onCopyNotice={handleCopyNotice}
+    onDownloadDossier={handleDownloadDossier}
+    onJurisdictionChange={(value) => (jurisdictionPick = { id: spec.id, value })}
+  />
 
-      <div class="flex flex-wrap items-center gap-2">
-        <a
-          href={spec.opt_out_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.97]"
-        >
-          <ExternalLink class="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Open opt-out portal</span>
-        </a>
-
-        <a
-          href={spec.search_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.97]"
-        >
-          <ExternalLink class="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Open live search</span>
-        </a>
-
-        <button
-          type="button"
-          onclick={handleCopyNotice}
-          class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.97]"
-        >
-          {#if copiedNotice}
-            <Check class="w-3.5 h-3.5 text-[var(--success-text)]" aria-hidden="true" />
-          {:else}
-            <Copy class="w-3.5 h-3.5" aria-hidden="true" />
-          {/if}
-          <span>{copiedNotice ? 'Copied notice' : 'Copy notice'}</span>
-        </button>
-
-        <button
-          type="button"
-          onclick={handleDownloadDossier}
-          class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] active:scale-[0.97]"
-        >
-          <FileText class="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Download PDF Dossier</span>
-        </button>
-      </div>
-    </div>
-
-    <div
-      role="tablist"
-      aria-label="Legal jurisdiction"
-      class="mt-4 inline-flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-1"
-    >
-      {#each [
-        { id: 'ccpa' as const, label: 'CCPA / CPRA (US)' },
-        { id: 'gdpr' as const, label: 'GDPR Art. 17 (EU/UK)' },
-        { id: 'pdpa' as const, label: 'PDPA (Singapore)' },
-      ] as tab (tab.id)}
-        {@const active = jurisdiction === tab.id}
-        <button
-          role="tab"
-          type="button"
-          aria-selected={active}
-          onclick={() => {
-            jurisdictionPick = { id: spec.id, value: tab.id };
-          }}
-          class="min-h-[34px] rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 {active
-            ? 'bg-[var(--bg-subtle)] text-[var(--text-primary)]'
-            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}"
-        >
-          {tab.label}
-        </button>
-      {/each}
-    </div>
-
-    <div data-testid="statutory-notice" class="mt-4">
-      <div class="text-xs text-[var(--text-muted)]">
-        {notice.citation} · Statutory deadline: {notice.statutory_deadline_days} days
-      </div>
-      <pre
-        class="mt-2 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4 font-mono-tabular text-xs leading-relaxed text-[var(--text-primary)]"
-      >{notice.subject}
-
-{notice.body}</pre>
-    </div>
-  </section>
-
-  <section class="surface-card mt-5 rounded-lg p-5">
-    <div class="flex flex-wrap items-center gap-2">
-      <h2 class="text-base font-semibold text-[var(--text-primary)]">Broker reply</h2>
-      <span
-        class="rounded border border-[var(--border-hairline)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]"
-        >Experimental</span
-      >
-    </div>
-    <p class="mt-1 text-xs text-[var(--text-muted)]">
-      Paste or upload the broker's reply. It is hashed locally and can be attached as
-      evidence; the classifier never changes the case state on its own.
-    </p>
-
-    <textarea
-      bind:value={replyText}
-      oninput={() => {
-        replyParsed = null;
-        replySha = null;
-        replyAttached = false;
-      }}
-      rows="4"
-      placeholder="Paste the broker's reply email here…"
-      class="mt-3 w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 font-mono-tabular text-xs text-[var(--text-primary)]"
-    ></textarea>
-
-    <div class="mt-3 flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        onclick={handleAnalyseReply}
-        disabled={!replyText.trim()}
-        class="rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] disabled:opacity-50"
-      >
-        Analyse reply
-      </button>
-      <label class="cursor-pointer text-xs text-[var(--text-secondary)] underline underline-offset-4">
-        Upload .txt / .eml
-        <input type="file" accept=".txt,.eml,text/plain" class="sr-only" onchange={handleReplyFile} />
-      </label>
-      {#if replyAttached}
-        <span class="text-xs font-medium text-[var(--success-text)]">Reply attached.</span>
-      {/if}
-    </div>
-
-    {#if replyError}
-      <p class="mt-2 text-xs text-[var(--danger-text)]">{replyError}</p>
-    {/if}
-
-    {#if replyParsed}
-      <div class="mt-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 text-xs">
-        <div class="font-medium text-[var(--text-primary)]">
-          Classified as: <code class="font-mono-tabular">{replyParsed.outcome}</code>
-        </div>
-        {#if replyParsed.signals.length > 0}
-          <div class="mt-1 text-[var(--text-muted)]">Signals: {replyParsed.signals.join(', ')}</div>
-        {/if}
-        <details class="mt-1 text-[11px] text-[var(--text-muted)]">
-          <summary class="cursor-pointer select-none hover:text-[var(--text-secondary)]">
-            Technical details
-          </summary>
-          <div class="mt-0.5 break-all font-mono-tabular">sha256: {replySha}</div>
-        </details>
-        {#if replySupportsRemoval(replyParsed.outcome)}
-          <p class="mt-2 text-[var(--text-secondary)]">
-            This reads like a removal statement. Confirming removal still requires the
-            evidence gate above; a reply alone is not an independent verification.
-          </p>
-        {:else if replyParsed.outcome === 'unknown'}
-          <p class="mt-2 text-[var(--text-secondary)]">
-            Not recognised. Nothing is advanced; review the reply yourself.
-          </p>
-        {/if}
-        <button
-          type="button"
-          onclick={handleAttachReply}
-          disabled={replyAttached}
-          class="mt-3 rounded-md bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-ink)] disabled:opacity-50"
-        >
-          Attach reply as evidence
-        </button>
-      </div>
-    {/if}
-  </section>
+  <ReplyAnalyser specId={spec.id} onAttachReply={onAttachBrokerReply} />
 
   <section class="surface-card rounded-lg p-5">
     <h2 class="text-base font-semibold text-[var(--text-primary)]">
@@ -806,104 +520,7 @@
   </section>
 
   {#if isCustom}
-    <section class="surface-card rounded-lg p-5" data-testid="custom-broker-manage">
-      <h2 class="text-base font-semibold text-[var(--text-primary)]">Manage custom broker</h2>
-      <p class="mt-1 text-xs text-[var(--text-muted)]">
-        Stored only inside your encrypted vault — edits and deletion never leave the local ledger.
-      </p>
-
-      {#if manageSuccess}
-        <p class="mt-3 text-xs text-[var(--success-text)]" role="status">{manageSuccess}</p>
-      {/if}
-      {#if manageError}
-        <p class="mt-3 text-xs text-[var(--error-text)]" role="alert">{manageError}</p>
-      {/if}
-
-      <form onsubmit={handleEditSubmit} class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label class="block text-xs text-[var(--text-secondary)]">
-          Broker name
-          <input
-            bind:value={editName}
-            required
-            maxlength="80"
-            data-testid="edit-broker-name"
-            class="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)]"
-          />
-        </label>
-        <label class="block text-xs text-[var(--text-secondary)] sm:col-span-2">
-          Opt-out URL (https only)
-          <input
-            bind:value={editUrl}
-            required
-            type="url"
-            inputmode="url"
-            data-testid="edit-broker-url"
-            class="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)]"
-          />
-        </label>
-        <label class="block text-xs text-[var(--text-secondary)]">
-          Jurisdiction
-          <select
-            bind:value={editJurisdiction}
-            data-testid="edit-broker-jurisdiction"
-            class="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)]"
-          >
-            <option value="ccpa">CCPA (California)</option>
-            <option value="gdpr">GDPR (EU / UK)</option>
-            <option value="pdpa">PDPA (Singapore)</option>
-          </select>
-        </label>
-        <label class="block text-xs text-[var(--text-secondary)]">
-          Recheck every (days)
-          <input
-            bind:value={editRecheck}
-            required
-            type="number"
-            min="1"
-            max="365"
-            step="1"
-            data-testid="edit-broker-recheck"
-            class="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)]"
-          />
-        </label>
-        <div class="sm:col-span-2 lg:col-span-4">
-          <button
-            type="submit"
-            disabled={manageBusy}
-            data-testid="save-broker-edit"
-            class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] active:scale-[0.97] disabled:opacity-50"
-          >
-            Save changes
-          </button>
-        </div>
-      </form>
-
-      <div class="mt-5 border-t border-[var(--border-hairline)] pt-4">
-        <h3 class="text-sm font-semibold text-[var(--text-primary)]">Delete this broker</h3>
-        <p class="mt-1 text-xs text-[var(--text-muted)]">
-          Removes the broker definition, its state record and attached evidence. Type
-          <span class="font-mono-tabular text-[var(--text-primary)]">{spec.name}</span> to confirm.
-        </p>
-        <div class="mt-3 flex flex-wrap items-center gap-2.5">
-          <input
-            bind:value={deleteConfirm}
-            placeholder={spec.name}
-            data-testid="delete-confirm-input"
-            aria-label="Type the broker name to confirm deletion"
-            class="min-h-[38px] w-full max-w-xs rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)]"
-          />
-          <button
-            type="button"
-            onclick={handleDeleteClick}
-            disabled={deleteConfirm !== spec.name || manageBusy}
-            data-testid="delete-custom-broker"
-            class="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--danger-border,var(--border-strong))] px-3.5 py-2 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--bg-subtle)] active:scale-[0.97] disabled:opacity-40"
-          >
-            Delete broker
-          </button>
-        </div>
-      </div>
-    </section>
+    <CustomBrokerEditor spec={spec} onUpdate={onUpdateCustomBroker} onDelete={onDeleteCustomBroker} />
   {/if}
 
 {#if lightbox}
